@@ -706,15 +706,47 @@
           const reshNote = G.justReshuffled ? " The draw pile had run out, so the cards under the top discard were shuffled into a new draw pile — the top discard stayed put." : "";
           G.justReshuffled = false;
           announce(p.name + " draws a card from the deck." + reshNote, idx,
-            "You drew the " + cardLabel(G.drawn) + "." + reshNote + " You don't have to swap it in — if it isn't as good as the cards you're holding, put it straight on the discard pile (tap the discard pile or the button below). Or tap one of your cards to swap it in.");
+            p.hand.filter(Boolean).length === 0
+              ? "You drew the " + cardLabel(G.drawn) + "." + reshNote + " You have no cards, so this is your held card: keep it as your only card with the button below, or put it straight on the discard pile (tap the discard pile or the button below) and stay on 0 cards."
+              : "You drew the " + cardLabel(G.drawn) + "." + reshNote + " You don't have to swap it in — if it isn't as good as the cards you're holding, put it straight on the discard pile (tap the discard pile or the button below). Or tap one of your cards to swap it in.");
           if (idx === 0) blip(520);
           render();
+        }
+        /* 0-card pickup from the DISCARD pile: with no cards
+           there is nothing to swap with, and a discard-pile
+           pickup must be kept anyway — so it goes straight into
+           the hand as the player's only card and the turn ends,
+           no swap tap asked for. (A DRAW-pile pickup at 0 cards
+           is different: it stays as the held card and the player
+           makes the usual keep-or-discard choice below.) */
+        if (G.drawn && G.drawnFrom === "discard" && p.hand.filter(Boolean).length === 0) {
+          keepDrawnCardInEmptyHand(idx);
+          await wait(900);
+          if (!alive(tok)) return;
+          G.phase = "idle";
+          render();
+          return;
         }
         a = await act(idx);
         if (!alive(tok)) return;
         if (a.type === "takeover") {
           const d = botResolveDrawn(idx);
           if (d) await botPower(tok, idx, powerOf(d));
+          return;
+        }
+        /* 0-card keep: the player pressed "Keep it as your only
+           card" for a held draw-pile card, or their hand is empty
+           so no swap is possible (a swap tap, or any action at
+           all on a discard-pile pickup, which must be kept) —
+           the picked-up card goes straight into the hand as
+           their only card and the turn ends. A "discard" action
+           on a draw-pile card is NOT caught here: it falls
+           through to the throw-away branch below, so the player
+           stays on 0 cards, exactly as they chose. */
+        if (G.drawn && p.hand.filter(Boolean).length === 0 && (a.type === "keepOnly" || a.type === "swap" || G.drawnFrom === "discard")) {
+          keepDrawnCardInEmptyHand(idx);
+          G.phase = "idle";
+          render();
           return;
         }
         let discarded = null;
@@ -881,6 +913,22 @@
       function botResolveDrawn(idx) {
         const p = G.players[idx];
         if (!G.drawn) return null;
+        /* 0-card bot with a held card: a discard-pile pickup must
+           be kept; a draw-pile card gets the usual choice — keep
+           it as the only card when it's a good one, otherwise
+           throw it straight away and stay on 0 cards. */
+        if (p.hand.filter(Boolean).length === 0) {
+          if (G.drawnFrom === "discard" || G.drawn.value <= diffCfg().gambleMax) {
+            keepDrawnCardInEmptyHand(idx);
+            G.phase = "idle";
+            render();
+            return null;
+          }
+          const c0 = G.drawn; G.drawn = null; discardCard(idx, c0);
+          G.phase = "idle";
+          render();
+          return c0;
+        }
         const worst = worstKnown(p);
         let slot = (worst && G.drawn.value < worst.card.value) ? worst.slot : -1;
         if (isRedKing(G.drawn) && slot < 0) slot = safeBotDiscardSlot(p, -1); // never throw away a drawn red King
@@ -1031,6 +1079,47 @@
         }
       }
       function clearLocalReveal() { G.reveal = new Set(); }
+
+      /* 0-card pickup: a player whose hand is empty has nothing
+         to swap with. A card taken from the DISCARD pile goes
+         straight into their hand as their only card and stays
+         there — a discard-pile pickup must be kept, as normal.
+         A card DRAWN from the draw pile is their held card: they
+         make the usual keep-or-discard choice, and this helper
+         is the "keep" half — it puts the held card into their
+         hand as their only card. Keeping a card means nothing
+         is discarded, so no power triggers and no snap window
+         opens on a replaced card — the turn just ends. The kept
+         card counts in their score (a red King taken from the
+         discard pile leaves them on −1, not 0). The card fills
+         the first empty slot if the hand still has its (now
+         empty) slots, otherwise it is pushed, so the hand's
+         layout on the table does not change. */
+      function keepDrawnCardInEmptyHand(playerIdx) {
+        const p = G.players[playerIdx];
+        if (!G.drawn || p.hand.filter(Boolean).length !== 0) return null;
+        const inCard = G.drawn, fromDiscard = G.drawnFrom === "discard";
+        let slot = p.hand.indexOf(null);
+        if (slot >= 0) p.hand[slot] = inCard;
+        else { p.hand.push(inCard); slot = p.hand.length - 1; }
+        markPlaced(playerIdx, slot, inCard); // highlight the slot it landed in for 1.5s, for the whole table
+        p.memory.add(inCard.id);
+        p.spy.delete(inCard.id);
+        // A card taken from the discard pile was seen by the whole
+        // table — everyone now knows that player holds it.
+        if (fromDiscard) notePublicCard(inCard, playerIdx);
+        G.drawn = null;
+        G.phase = "idle";
+        if (fromDiscard) {
+          announce(p.name + " has no cards, so the " + cardLabel(inCard) + " from the discard pile goes straight into their hand as their only card.", playerIdx,
+            "You had no cards to swap with, so the " + cardLabel(inCard) + " goes straight into your hand as your only card — it counts in your score.");
+        } else {
+          announce(p.name + " has no cards, so the card they drew goes straight into their hand as their only card.", playerIdx,
+            "You had no cards to swap with, so the " + cardLabel(inCard) + " you drew goes straight into your hand as your only card — it counts in your score.");
+        }
+        render();
+        return inCard;
+      }
 
       function doSwap(playerIdx, slot) {
         const p = G.players[playerIdx];
@@ -1669,6 +1758,29 @@
           return;
         }
 
+        /* 0-card bot, discard pile: a top discard that leaves it
+           no worse off (a red King on −1, or a Joker on 0) is
+           picked up and kept as its only card — a discard-pile
+           pickup must be kept, and it has nothing to swap with.
+           Anything worse is left there and the bot draws from
+           the deck below instead. */
+        if (p.hand.filter(Boolean).length === 0) {
+          const td0 = G.discard[G.discard.length - 1];
+          if (td0 && td0.value <= 0) {
+            const c0 = G.discard.pop();
+            G.drawn = c0; G.drawnFrom = "discard";
+            announce(p.name + " picks up the " + cardLabel(c0) + " from the discard pile — everyone saw it.", null);
+            render();
+            await wait(950);
+            if (!alive(tok)) return;
+            keepDrawnCardInEmptyHand(idx);
+            await wait(850);
+            if (!alive(tok)) return;
+            G.phase = "idle";
+            return;
+          }
+        }
+
         // Bots will take the top discard when it's clearly good for them —
         // it's public, but a low card is worth the risk of being snapped.
         // Sharper bots take it more readily and for bigger improvements.
@@ -1706,6 +1818,19 @@
         render();
         await wait(950);
         if (!alive(tok)) return;
+
+        /* 0-card bot, draw pile: the drawn card is its held card —
+           keep it as its only card when it's a good one. A worse
+           one falls through to the usual logic, which throws it
+           straight away (there is nothing to swap it with), so
+           the bot stays on 0 cards. */
+        if (p.hand.filter(Boolean).length === 0 && c && c.value <= cfg.gambleMax) {
+          keepDrawnCardInEmptyHand(idx);
+          await wait(850);
+          if (!alive(tok)) return;
+          G.phase = "idle";
+          return;
+        }
 
         const w2 = worstKnown(p);
         const unknownSlot = randomSlot(p, card => !knowsCard(p, card));
@@ -3083,7 +3208,13 @@
           if (G.readySet.has(0)) btns.push({ label: "Waiting for the other players…", disabled: true });
           else btns.push({ label: "Got it — start round " + G.round, cls: "gold", fn: () => submitReady(0) });
         } else if (G.turn === 0 && G.phase === "chooseSwap") {
-          if (G.drawnFrom === "deck") btns.push({ label: "Put it straight on the discard pile", cls: "gold", fn: () => submitAction(0, { type: "discard" }) });
+          if (G.drawnFrom === "deck" && G.players[0].hand.filter(Boolean).length === 0) {
+            /* 0 cards, draw-pile pickup: the drawn card is your
+               held card — keep it as your only card, or throw it
+               straight away and stay on 0 cards. */
+            btns.push({ label: "Keep it as your only card", cls: "gold", fn: () => submitAction(0, { type: "keepOnly" }) });
+            btns.push({ label: "Put it straight on the discard pile", fn: () => submitAction(0, { type: "discard" }) });
+          } else if (G.drawnFrom === "deck") btns.push({ label: "Put it straight on the discard pile", cls: "gold", fn: () => submitAction(0, { type: "discard" }) });
         }
         setControls(btns);
         broadcast();
@@ -3815,7 +3946,12 @@
           if ((v.ready || []).indexOf(me) >= 0) btns.push({ label: "Waiting for the other players…", disabled: true });
           else btns.push({ label: "Got it — start round " + v.round, cls: "gold", fn: () => guestSend({ type: "ready" }) });
         } else if (v.turn === me && v.phase === "chooseSwap") {
-          if (v.drawn && v.drawn.from === "deck") btns.push({ label: "Put it straight on the discard pile", cls: "gold", fn: () => guestSend({ type: "discard" }) });
+          if (v.drawn && v.drawn.from === "deck" && myHand.filter(Boolean).length === 0) {
+            /* 0 cards, draw-pile pickup: same keep-or-discard
+               choice as the host's screen. */
+            btns.push({ label: "Keep it as your only card", cls: "gold", fn: () => guestSend({ type: "keepOnly" }) });
+            btns.push({ label: "Put it straight on the discard pile", fn: () => guestSend({ type: "discard" }) });
+          } else if (v.drawn && v.drawn.from === "deck") btns.push({ label: "Put it straight on the discard pile", cls: "gold", fn: () => guestSend({ type: "discard" }) });
         }
         setControls(btns);
         if (v.phase === "over" && v.score && C.lastScoreRound !== v.round) {
