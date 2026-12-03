@@ -74,6 +74,11 @@
       }
       .menu-btn.primary { background: var(--felt); border-color: var(--felt-deep); color: #fff; }
       .menu-btn.primary .ic { background: rgba(255,255,255,.16); }
+      /* A newly earned achievement is waiting to be seen: the home
+         Achievements button gets a gold outline (an outline, so the
+         menu layout never shifts) until the player opens the
+         Achievements screen, which clears it. */
+      .menu-btn.ach-new { outline: 3px solid var(--gold); outline-offset: 2px; box-shadow: 0 0 0 5px rgba(227,179,65,.28), var(--shadow); }
       .menu-btn b { display: block; font-size: 18px; }
       .menu-btn span { display: block; font-size: 13.5px; opacity: .75; margin-top: 1px; }
       .home-note { text-align: center; color: var(--ink-soft); font-size: 13.5px; margin-top: 22px; }
@@ -167,6 +172,9 @@
       /* ---------- Rules ---------- */
       .rules-body { max-width: 640px; margin: 0 auto; }
       .rules-body h2 { font-size: 34px; margin: 10px 0 4px; }
+      .rules-part-title { font-size: 26px; margin: 28px 0 2px; }
+      .rules-part-title:first-of-type { margin-top: 18px; }
+      .rules-intro { color: var(--ink-soft); line-height: 1.55; font-size: 16px; margin: 0; }
       .rules-section { margin-top: 24px; }
       .rules-section h3 { font-size: 21px; margin-bottom: 6px; color: var(--accent-ink); }
       .rules-section p, .rules-section li { color: var(--ink); line-height: 1.55; font-size: 16px; }

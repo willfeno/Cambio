@@ -154,7 +154,7 @@
       $("#cookie-privacy-link").addEventListener("click", e => { e.preventDefault(); show("privacy"); });
       $("#about-rules").addEventListener("click", () => { rulesReturn = "about"; show("rules"); });
       $("#btn-settings").addEventListener("click", () => show("settings"));
-      $("#btn-achievements").addEventListener("click", () => show("achievements"));
+      $("#btn-achievements").addEventListener("click", () => { clearNewAchievements(); show("achievements"); });
       $("#rules-back").addEventListener("click", () => show(rulesReturn));
       $("#game-rules").addEventListener("click", () => { rulesReturn = "game"; show("rules"); });
 
@@ -401,8 +401,9 @@
         session++;
         G = {
           players, code: code || null, mode,
-          achDiff: mode === "local" ? settings.difficulty : null,
+          achDiff: (mode === "local" || mode === "online") ? settings.difficulty : null,
           round: 0, totals: players.map(() => 0), roundWins: players.map(() => 0),
+          turnCounts: players.map(() => 0),
           deck: [], discard: [], turn: 0, starter: 0,
           phase: "setup", drawn: null, drawnFrom: null,
           cambioCaller: null, finalTurns: 0,
@@ -559,6 +560,7 @@
         // starts the pile. The first player must therefore draw from the deck.
         G.discard = [];
         G.cambioCaller = null; G.finalTurns = 0;
+        G.turnCounts = G.players.map(() => 0);
         G.reveal = new Set(); G.revealAll = false;
         G.drawn = null; G.pendingPower = null; G.powerStage = null;
         G.powerDeadline = null; G.powerUserIdx = null; G.powerTimedOut = false; G.powerPopupIdx = null; G.powerPopupPw = null; G.powerAwaitIdx = null;
@@ -642,6 +644,12 @@
         if (!alive(tok)) return;
         const p = G.players[G.turn];
         if (p.out) { await finishTurn(tok); return; } // out players take no turns — they spectate
+        // Count this player's own turns this round — the fast-win
+        // achievements (win in less than 5 / 4 / 3 turns) are read
+        // from turnCounts[0] when the round ends. A turn where the
+        // player calls Cambio counts: it runs through here too.
+        if (!G.turnCounts) G.turnCounts = G.players.map(() => 0);
+        G.turnCounts[G.turn] = (G.turnCounts[G.turn] || 0) + 1;
         render();
         if (p.bot) await botTurn(tok, G.turn);
         else await humanTurn(tok, G.turn);
@@ -931,6 +939,11 @@
         }
         const worst = worstKnown(p);
         let slot = (worst && G.drawn.value < worst.card.value) ? worst.slot : -1;
+        // Same early-learning preference as a normal bot turn:
+        // swap into an unknown slot to learn the card that flips
+        // face up onto the pile.
+        const unkSlotR = randomSlot(p, card => !knowsCard(p, card));
+        if (unkSlotR >= 0 && G.drawn.value <= 6 && Math.random() < diffCfg().learnChance) slot = unkSlotR;
         if (isRedKing(G.drawn) && slot < 0) slot = safeBotDiscardSlot(p, -1); // never throw away a drawn red King
         if (slot >= 0) slot = safeBotDiscardSlot(p, slot); // and never swap a red King out either
         let discarded;
@@ -1540,7 +1553,23 @@
           if (!p.bot) return;
           if (i === G.cambioCaller) return; // the Cambio caller can't snap — they sit and wait
           if (p.out) return; // out players can't snap — they spectate
-          botForget(p); // Easy / Moderate bots may have forgotten a match by now
+          // NOTE: no botForget() here any more. Forgetting used to
+          // be rolled again at snap time, wiping out the very
+          // matches a bot was about to snap and making every level
+          // far too shy. Memory still leaks at the start of a bot's
+          // own turn (see botTurn) — but a card a bot still knows
+          // when a matching card lands, it now goes for.
+          botSnapAttempt(tok, cfg, p, i, 2);
+        });
+      }
+
+      /* One bot snap attempt inside the current snap window. If
+         the bot spots a card it knows matches but hesitates (the
+         snapChance roll), it gets one more attempt a little later
+         in the same window — like a player who almost went for it
+         and then does — instead of sitting the whole window out.
+         Hard's snapChance is 1, so it never hesitates. */
+      function botSnapAttempt(tok, cfg, p, i, triesLeft) {
           setTimeout(() => {
             if (!alive(tok) || !G.snap || G.snap.failed.has(i) || G.snap.pendingGive || p.out) return;
             const target = snapTarget();
@@ -1596,13 +1625,17 @@
                   if (neighbours.length) attemptSlot = neighbours[Math.floor(Math.random() * neighbours.length)];
                 }
                 handleSnapAttempt(i, tp, attemptSlot);
+              } else if (triesLeft > 1) {
+                // Hesitated over a card it knows matches — one
+                // more attempt a little later in this same window
+                // rather than sitting the whole window out.
+                botSnapAttempt(tok, cfg, p, i, triesLeft - 1);
               }
             }
             // No known match = no snap. Bots never pick a random
             // card and hope — if they have forgotten a card
             // entirely (botForget), they simply don't try.
           }, (cfg.snapDelayMin + Math.random() * cfg.snapDelayVar) * settings.speed);
-        });
       }
 
       function snapWindow(tok) {
@@ -1657,15 +1690,30 @@
          its powers at the player with the fewest cards.
          ============================================================ */
       const DIFF_LEVELS = {
-        easy:     { snapChance: 0.65, snapDelayMin: 850, snapDelayVar: 1200, misrememberChance: 0.20, forget: 0.10, cambioMax: 5, cambioChance: 0.75, takeMax: 4, takeChance: 0.75, gambleMax: 2, rogueBonus: 1 },
-        moderate: { snapChance: 0.85, snapDelayMin: 650, snapDelayVar: 900,  misrememberChance: 0.10, forget: 0.04, cambioMax: 5, cambioChance: 0.9,  takeMax: 5, takeChance: 0.9,  gambleMax: 3, rogueBonus: 1 },
-        hard:     { snapChance: 0.98, snapDelayMin: 320, snapDelayVar: 550,  misrememberChance: 0,    forget: 0,    cambioMax: 4, cambioChance: 0.95, takeMax: 9, takeChance: 0.95, gambleMax: 4, rogueBonus: 1 }
+        easy:     { snapChance: 0.85, snapDelayMin: 650, snapDelayVar: 950,  misrememberChance: 0.20, forget: 0.10, cambioMax: 5, cambioChance: 0.75, takeMax: 4, takeChance: 0.75, gambleMax: 2, rogueBonus: 1, learnChance: 0.7 },
+        moderate: { snapChance: 0.95, snapDelayMin: 480, snapDelayVar: 670,  misrememberChance: 0.10, forget: 0.04, cambioMax: 5, cambioChance: 0.9,  takeMax: 5, takeChance: 0.9,  gambleMax: 3, rogueBonus: 1, learnChance: 0.85 },
+        hard:     { snapChance: 1,    snapDelayMin: 220, snapDelayVar: 380,  misrememberChance: 0,    forget: 0,    cambioMax: 4, cambioChance: 0.95, takeMax: 9, takeChance: 0.95, gambleMax: 4, rogueBonus: 1, learnChance: 1 }
       };
       function diffCfg() { return DIFF_LEVELS[settings.difficulty] || DIFF_LEVELS.easy; }
       /* A bot's knowledge of a card, wherever it currently sits:
          its own remembered cards (memory) plus cards it has seen in
          other hands (spy). Because both are keyed by card id, the
-         knowledge follows the card when it is swapped around. */
+         knowledge follows the card when it is swapped around.
+         MEMORY MODEL — bots are NOT omniscient: a card id may only
+         enter a bot's memory/spy at a moment that bot genuinely
+         sees the card in normal play — its two peeked cards at the
+         deal, a card it draws or picks up itself, a card it looks
+         at with its own Queen/King, a card another player takes
+         openly from the discard pile (notePublicCard), or a card
+         turned over by a failed snap (also notePublicCard). Swaps
+         only MOVE knowledge a bot already has (enterHand /
+         leaveHand transfer an id only if it was already known),
+         so a blind swap teaches neither side anything, and a
+         penalty card is never recorded at all. Every bot decision
+         below reads cards through knowsCard / knownCards /
+         worstKnown — Hard's "perfect memory" means it never
+         forgets a card it HAS seen (forget: 0), never that it can
+         see cards it hasn't. */
       function knowsCard(p, card) { return !!card && (p.memory.has(card.id) || p.spy.has(card.id)); }
       /* Easy and Moderate bots forget: each card they know has a
          chance of slipping their mind. Hard bots never forget. */
@@ -1781,6 +1829,19 @@
           }
         }
 
+        /* Learning first, like a human: early in the round (this
+           bot's first couple of turns), while it still has cards
+           it has never seen, its pickups usually swap out an
+           UNKNOWN card rather than a known one — the replaced
+           card lands face up on the pile, so the bot learns what
+           it was, and knowing all four of its cards is what sets
+           up snaps and an early Cambio call. Hard does this every
+           time (learnChance 1), Moderate most of the time, Easy
+           most of the time but less consistently. */
+        const wantLearn = !!(G.turnCounts && G.turnCounts[idx] <= 2) &&
+          p.hand.some(c => c && !knowsCard(p, c)) &&
+          Math.random() < cfg.learnChance;
+
         // Bots will take the top discard when it's clearly good for them —
         // it's public, but a low card is worth the risk of being snapped.
         // Sharper bots take it more readily and for bigger improvements.
@@ -1789,7 +1850,8 @@
         const unkSlot = randomSlot(p, card => !knowsCard(p, card));
         let takeSlot = -1;
         if (topDisc) {
-          if (bw && topDisc.value < bw.card.value) takeSlot = bw.slot;
+          if (wantLearn && unkSlot >= 0) takeSlot = unkSlot;
+          else if (bw && topDisc.value < bw.card.value) takeSlot = bw.slot;
           else if (unkSlot >= 0 && topDisc.value <= 3) takeSlot = unkSlot;
         }
         if (takeSlot >= 0) takeSlot = safeBotDiscardSlot(p, takeSlot); // never swap out a red King
@@ -1835,7 +1897,12 @@
         const w2 = worstKnown(p);
         const unknownSlot = randomSlot(p, card => !knowsCard(p, card));
         let swapSlot = -1;
-        if (w2 && c.value < w2.card.value) swapSlot = w2.slot;
+        // Early learning beats the tidy play: swap the drawn card
+        // into an unknown slot so the unknown card flips face up
+        // onto the pile and is learned — as long as the drawn
+        // card is one worth holding on to.
+        if (wantLearn && unknownSlot >= 0 && c.value <= 6) swapSlot = unknownSlot;
+        else if (w2 && c.value < w2.card.value) swapSlot = w2.slot;
         else if (c.value <= cfg.gambleMax && unknownSlot >= 0) swapSlot = unknownSlot;
         else if (c.value <= 1 && w2) swapSlot = w2.slot;
 
@@ -1945,33 +2012,30 @@
         };
         if (pw === "queen") {
           let looked = false;
-          // Hard bots spy on the threat first: learning the cards of
-          // the player with the fewest cards sets up a later steal.
-          if (hard && threatIdx >= 0) {
-            const s = randomSlot(G.players[threatIdx], c => !knowsCard(p, c));
-            if (s >= 0) {
-              p.spy.add(G.players[threatIdx].hand[s].id);
-              setFx("look", { p: threatIdx, slot: s }, null, 2400);
-              announce(p.name + " uses the Queen to look at one of " + G.players[threatIdx].name + "'s cards.", null);
-              looked = true;
-            }
-          }
-          // Hard and Moderate bots complete their own knowledge first
-          // — knowing all of their own cards is what lets them call
-          // Cambio early. (Easy, like the old Moderate, looks at an
-          // opponent first and only checks its own cards if there is
-          // nothing new to learn elsewhere.)
-          if (!looked && (hard || moderate)) {
-            const s = randomSlot(p, c => !knowsCard(p, c));
-            if (s >= 0) {
-              p.memory.add(p.hand[s].id);
-              setFx("look", { p: idx, slot: s }, null, 2400);
-              announce(p.name + " uses the Queen to look at one of their own cards.", null);
-              looked = true;
-            }
+          /* A Queen is used the way a human uses it: look at one
+             of your OWN cards that you don't know yet — knowing
+             your whole hand is what sets up snaps and Cambio
+             calls. Only once every one of its own cards is known
+             does a bot spend the look on someone else's card.
+             Hard always looks at its own unknown card first
+             (ownFirstChance 1) and, with perfect memory, never
+             wastes a look on a card it has already seen;
+             Moderate looks at its own first most of the time;
+             Easy most of the time too, but less consistently —
+             and because Easy forgets, a card it saw earlier may
+             be unknown to it again and get looked at once more. */
+          const ownFirstChance = hard ? 1 : moderate ? 0.85 : 0.7;
+          const ownUnknown = randomSlot(p, c => !knowsCard(p, c));
+          if (ownUnknown >= 0 && Math.random() < ownFirstChance) {
+            p.memory.add(p.hand[ownUnknown].id);
+            setFx("look", { p: idx, slot: ownUnknown }, null, 2400);
+            announce(p.name + " uses the Queen to look at one of their own cards.", null);
+            looked = true;
           }
           if (!looked) {
-            // Hard still prefers the threat when looking elsewhere.
+            // Someone else's card it doesn't know yet — Hard
+            // prefers the threat (fewest cards) when looking
+            // elsewhere, as before.
             const order = hard && threatIdx >= 0 ? [threatIdx].concat(others.filter(o => o !== threatIdx)) : others;
             for (const oi of order) {
               const s = randomSlot(G.players[oi], c => !knowsCard(p, c));
@@ -1983,8 +2047,24 @@
               }
             }
           }
-          if (!looked && !hard) {
+          if (!looked) {
+            // It meant to look elsewhere but everything elsewhere
+            // is already known (or it hesitated) — fall back to
+            // its own unknown card, if it still has one.
             const s = randomSlot(p, c => !knowsCard(p, c));
+            if (s >= 0) {
+              p.memory.add(p.hand[s].id);
+              setFx("look", { p: idx, slot: s }, null, 2400);
+              announce(p.name + " uses the Queen to look at one of their own cards.", null);
+              looked = true;
+            }
+          }
+          if (!looked && !hard) {
+            // Every card on the table is already known to this
+            // bot: Easy / Moderate may re-check one of their own
+            // cards anyway. Hard never does — with nothing unseen
+            // left, it simply doesn't spend the look.
+            const s = randomSlot(p, () => true);
             if (s >= 0) {
               p.memory.add(p.hand[s].id);
               setFx("look", { p: idx, slot: s }, null, 2400);
@@ -2157,24 +2237,89 @@
       }
 
       /* ============================================================
-         ACHIEVEMENTS — practice games only (mode "local": you
-         against the computer players). A "game" here is a round:
-         each round has a winner, so winning rounds back to back
-         builds a streak at the difficulty the practice game was
-         started on, and losing a round resets that difficulty's
+         ACHIEVEMENTS — earnable in practice games against the
+         computer (mode "local") AND in online games against
+         friends (mode "online"): the host's browser tracks its own
+         seat (player 0) when a round ends, and each guest's browser
+         tracks its own seat from the score data the host sends it,
+         so every player at the table can earn them. A "game" here
+         is a round: each round has a winner, so winning rounds back
+         to back builds a streak at the difficulty the game was
+         started on (in online games, the difficulty the host set
+         for the table), and losing a round resets that difficulty's
          streak. Tracked for this visit only — the page keeps no
          storage between visits, so the list starts greyed out
          again on a fresh load.
+         When an achievement is newly earned, ACH.hasNew is set and
+         the home screen's Achievements button gets a gold outline
+         until the player opens the Achievements screen.
          ============================================================ */
+      const ACH_DIFF_LABEL = { easy: "Easy", moderate: "Moderate", hard: "Hard" };
       const ACH_DEFS = [
         { id: "john", title: "Beat John Pork", desc: "Win a game with John Pork at the table" }
-      ].concat([5, 10, 15].reduce((acc, n) => acc.concat(["easy", "moderate", "hard"].map(d => ({
+      ]
+      // Win 1 game at each difficulty.
+      .concat(["easy", "moderate", "hard"].map(d => ({
+        id: "win1_" + d,
+        title: "Win 1 game — " + ACH_DIFF_LABEL[d],
+        desc: "Win a game against " + ACH_DIFF_LABEL[d] + " — in practice or online"
+      })))
+      // Winning streaks at each difficulty: 2 and 3 in a row are
+      // new; 5, 10 and 15 in a row are the originals, unchanged.
+      .concat([2, 3, 5, 10, 15].reduce((acc, n) => acc.concat(["easy", "moderate", "hard"].map(d => ({
         id: d + n,
-        title: "Win " + n + " games in a row — " + (d === "easy" ? "Easy" : d === "moderate" ? "Moderate" : "Hard"),
-        desc: "Win " + n + " practice games in a row against " + (d === "easy" ? "Easy" : d === "moderate" ? "Moderate" : "Hard"),
+        title: "Win " + n + " games in a row — " + ACH_DIFF_LABEL[d],
+        desc: "Win " + n + " games in a row against " + ACH_DIFF_LABEL[d] + " — in practice or online",
         diff: d, target: n
-      }))), []));
-      const ACH = { unlocked: {}, streaks: { easy: 0, moderate: 0, hard: 0 } };
+      }))), []))
+      // Win with a particular score.
+      .concat([
+        { id: "score_neg1", title: "Win with a score of −1", desc: "Win a game with a score of −1" },
+        { id: "score_0", title: "Win with a score of 0", desc: "Win a game with a score of 0" },
+        { id: "score_1", title: "Win with a score of 1", desc: "Win a game with a score of 1" }
+      ])
+      // Win holding a particular number of cards.
+      .concat([
+        { id: "cards_0", title: "Win with no cards", desc: "Win a game holding no cards" },
+        { id: "cards_1", title: "Win with 1 card", desc: "Win a game holding 1 card" },
+        { id: "cards_2", title: "Win with 2 cards", desc: "Win a game holding 2 cards" },
+        { id: "cards_3", title: "Win with 3 cards", desc: "Win a game holding 3 cards" },
+        { id: "cards_4", title: "Win with 4 cards", desc: "Win a game holding 4 cards" }
+      ])
+      // Fast wins: "turns" means your own turns in that game,
+      // counted in G.turnCounts (a Cambio call counts as a turn).
+      .concat([
+        { id: "fast_5", title: "Win in less than 5 turns", desc: "Win a game in fewer than 5 of your own turns" },
+        { id: "fast_4", title: "Win in less than 4 turns", desc: "Win a game in fewer than 4 of your own turns" },
+        { id: "fast_3", title: "Win in less than 3 turns", desc: "Win a game in fewer than 3 of your own turns" }
+      ])
+      // Table size: win against that many opponents.
+      .concat([
+        { id: "table_1", title: "Win a 1v1", desc: "Win a game against 1 opponent (2 players at the table)" },
+        { id: "table_2", title: "Win vs 2 players", desc: "Win a game against 2 opponents (3 players at the table)" },
+        { id: "table_3", title: "Win vs 3 players", desc: "Win a game against 3 opponents (4 players at the table)" },
+        { id: "table_4", title: "Win vs 4 players", desc: "Win a game against 4 opponents (5 players at the table)" },
+        { id: "table_5", title: "Win vs 5 players", desc: "Win a game against 5 opponents (6 players at the table)" }
+      ]);
+      const ACH = { unlocked: {}, streaks: { easy: 0, moderate: 0, hard: 0 }, hasNew: false };
+
+      /* Gold outline on the home Achievements button while a newly
+         earned achievement is waiting to be seen. */
+      function updateAchievementsButton() {
+        const btn = $("#btn-achievements");
+        if (btn) btn.classList.toggle("ach-new", !!ACH.hasNew);
+      }
+      function clearNewAchievements() {
+        ACH.hasNew = false;
+        updateAchievementsButton();
+      }
+      function achUnlock(id) {
+        if (!ACH.unlocked[id]) {
+          ACH.unlocked[id] = true;
+          ACH.hasNew = true;
+          updateAchievementsButton();
+        }
+      }
 
       function renderAchievements() {
         const list = $("#ach-list");
@@ -2198,20 +2343,79 @@
         });
       }
 
-      function trackAchievements(winners) {
-        if (!G || G.mode !== "local" || !G.achDiff) return;
-        const diff = G.achDiff;
-        const won = winners.indexOf(0) >= 0;
+      /* Shared achievement check for one finished game, from the
+         point of view of the player in seat `meIdx`. Used by the
+         host/local path (seat 0) and by the guest path (the
+         guest's own seat in the score data the host sent), so the
+         same achievements can be earned against the computer and
+         against friends online. opts: { diff, johnPork,
+         turnCounts, playerCount }. */
+      function applyAchievements(meIdx, winners, scores, counts, opts) {
+        opts = opts || {};
+        const diff = opts.diff || null;
+        const won = (winners || []).indexOf(meIdx) >= 0;
         if (won) {
-          ACH.streaks[diff] = (ACH.streaks[diff] || 0) + 1;
-          [5, 10, 15].forEach(n => { if (ACH.streaks[diff] >= n) ACH.unlocked[diff + n] = true; });
+          if (diff) {
+            ACH.streaks[diff] = (ACH.streaks[diff] || 0) + 1;
+            // First win at this difficulty, plus every streak
+            // target the current run has reached (2, 3, 5, 10, 15).
+            achUnlock("win1_" + diff);
+            [2, 3, 5, 10, 15].forEach(n => { if (ACH.streaks[diff] >= n) achUnlock(diff + n); });
+          }
           // The John Pork challenge: win a game where that bot is
           // at the table.
-          if (G.players.some(p => p.bot && p.name === "John Pork")) ACH.unlocked.john = true;
-        } else {
+          if (opts.johnPork) achUnlock("john");
+          // Win with a score of −1, 0 or 1: your score in the game
+          // you just won (scores are the round-end totals per hand).
+          const myScore = (scores && typeof scores[meIdx] === "number") ? scores[meIdx] : null;
+          if (myScore === -1) achUnlock("score_neg1");
+          if (myScore === 0) achUnlock("score_0");
+          if (myScore === 1) achUnlock("score_1");
+          // Win holding 0–4 cards: your card count when the game ended.
+          const myCards = (counts && typeof counts[meIdx] === "number") ? counts[meIdx] : null;
+          if (myCards !== null && myCards >= 0 && myCards <= 4) achUnlock("cards_" + myCards);
+          // Fast wins: how many of your own turns the game took you.
+          const myTurns = (opts.turnCounts && typeof opts.turnCounts[meIdx] === "number") ? opts.turnCounts[meIdx] : null;
+          if (myTurns !== null) {
+            if (myTurns < 5) achUnlock("fast_5");
+            if (myTurns < 4) achUnlock("fast_4");
+            if (myTurns < 3) achUnlock("fast_3");
+          }
+          // Table size: how many opponents you beat in this game.
+          const opponents = (opts.playerCount || 0) - 1;
+          if (opponents >= 1 && opponents <= 5) achUnlock("table_" + opponents);
+        } else if (diff) {
           ACH.streaks[diff] = 0;
         }
         renderAchievements();
+        updateAchievementsButton();
+      }
+
+      /* Host / practice path: this browser runs the game (practice
+         vs the computer, or hosting an online table, where the
+         host is always seat 0). */
+      function trackAchievements(winners, scores, counts) {
+        if (!G || (G.mode !== "local" && G.mode !== "online")) return;
+        applyAchievements(0, winners, scores, counts, {
+          diff: G.achDiff || null,
+          johnPork: G.players.some(p => p.bot && p.name === "John Pork"),
+          turnCounts: G.turnCounts || null,
+          playerCount: G.players.length
+        });
+      }
+
+      /* Guest path: a guest never runs the game — the host sends
+         the finished game's score data (winners, scores, counts,
+         turn counts and the table's difficulty are all in it), and
+         the guest's browser checks it against their own seat. */
+      function trackGuestAchievements(data) {
+        if (!C || !data || C.myIdx < 0) return;
+        applyAchievements(C.myIdx, data.winners || [], data.scores || null, data.counts || null, {
+          diff: data.achDiff || null,
+          johnPork: (data.players || []).some(p => p.bot && p.name === "John Pork"),
+          turnCounts: data.turnCounts || null,
+          playerCount: (data.players || []).length
+        });
       }
       renderAchievements();
 
@@ -2246,7 +2450,7 @@
           }
         }
         winners.forEach(i => { G.roundWins[i] = (G.roundWins[i] || 0) + 1; });
-        trackAchievements(winners);
+        trackAchievements(winners, scores, counts);
         // Leaderboard order, first to last: lowest score first; ties
         // broken by most cards remaining, then by not being the
         // Cambio caller — the same order the winner was decided by.
@@ -2258,7 +2462,9 @@
           round: G.round, scores, counts, totals: G.totals.slice(),
           winners, tieNote, cambioCaller: G.cambioCaller, ranking,
           roundWins: G.roundWins.slice(),
-          players: G.players.map(p => ({ name: p.name, out: !!p.out, cards: p.hand.filter(Boolean).map(cardLabel) }))
+          achDiff: G.achDiff || null,
+          turnCounts: G.turnCounts ? G.turnCounts.slice() : null,
+          players: G.players.map(p => ({ name: p.name, out: !!p.out, bot: !!p.bot, cards: p.hand.filter(Boolean).map(cardLabel) }))
         };
         G.lastScore = data;
         render();
@@ -3962,8 +4168,8 @@
       }
 
       renderRules();
-
-/* ============================================================
+    
+      /* ============================================================
          COOKIE CONSENT + ADSENSE GATE
          - The banner shows on a first visit only; the visitor's
            choice (accepted / declined) is remembered in this
@@ -4041,3 +4247,4 @@
         var settingsLink = document.getElementById("footer-cookies");
         if (settingsLink) settingsLink.addEventListener("click", showBanner);
       })();
+    

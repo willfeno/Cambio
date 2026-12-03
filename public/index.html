@@ -92,7 +92,7 @@
           </button>
           <button class="menu-btn" id="btn-achievements">
             <span class="ic">★</span>
-            <span><b>Achievements</b><span>Practice-game challenges to complete</span></span>
+            <span><b>Achievements</b><span>Challenges from practice and online games</span></span>
           </button>
         </nav>
         <p class="home-note">Works on phone and computer — no install, no account.</p>
@@ -252,6 +252,43 @@
         <button class="backlink" id="rules-back">← Back</button>
         <div class="rules-body">
           <h2>How to Play</h2>
+
+          <h3 class="rules-part-title">Quick Rules</h3>
+          <p class="rules-intro">Read this and start playing straight away — you'll pick up the rest as you go.</p>
+
+          <div class="rules-section">
+            <h3>The aim</h3>
+            <p>You start with 4 cards face down in a square, and may peek at your 2 nearest cards once — then you have to remember them. Swap and snap your cards to get your total as low as possible. When you think it's low enough to win, call Cambio instead of picking up.</p>
+          </div>
+
+          <div class="rules-section">
+            <h3>Card values</h3>
+            <table class="value-table">
+              <tr><td>Red King</td><td>−1 — the best card in the game</td></tr>
+              <tr><td>Joker</td><td>0</td></tr>
+              <tr><td>Ace</td><td>1</td></tr>
+              <tr><td>Number cards</td><td>Their number</td></tr>
+              <tr><td>Jack</td><td>10</td></tr>
+              <tr><td>Queen</td><td>10</td></tr>
+              <tr><td>Black King</td><td>10</td></tr>
+            </table>
+          </div>
+
+          <div class="rules-section">
+            <h3>Your turn</h3>
+            <p>On your turn, pick up one card: draw face down from the draw pile, or take the top card of the discard pile.</p>
+            <p>Swap it into your hand — your replaced card goes face up on the discard pile — or, if you drew from the draw pile, throw the drawn card straight onto the discard pile instead. A card taken from the discard pile must be swapped in.</p>
+          </div>
+
+          <div class="rules-section">
+            <h3>Snapping &amp; Cambio</h3>
+            <p>At any point, if any card — yours or an opponent's — matches the rank of the face-up card in the middle, you can snap it onto it: tap the card twice to snap it. Snap your own card and you're down a card; snap an opponent's and you give them one of yours as a penalty. Get it wrong and you take a penalty card.</p>
+            <p>Calling Cambio: on your turn, instead of picking up, call Cambio when you think your score is low enough. Every other player gets one more turn, then all cards are revealed and the lowest total wins.</p>
+            <p>Discarding a Jack, Queen or King triggers a power (a look or a swap) — the game will prompt you. Full Details below explains each one.</p>
+          </div>
+
+          <h3 class="rules-part-title">Full Details</h3>
+          <p class="rules-intro">The complete rules — the same game, with everything explained in full.</p>
           <div id="rules-content"></div>
         </div>
       </section>
@@ -319,7 +356,7 @@
         <button class="backlink" data-back="home">← Back</button>
         <div class="panel">
           <h2>Achievements</h2>
-          <p class="lede">Practice-game challenges. Each one lights up gold once you've completed it.</p>
+          <p class="lede">Challenges from practice games against the computer and online games against friends. Each one lights up gold once you've completed it.</p>
           <ul class="ach-list" id="ach-list"></ul>
         </div>
       </section>
@@ -520,8 +557,6 @@
       </div>
     </div>
 
-        
-    
-  <script src="client.js"></script>
+        <script src="client.js"></script>
   </body>
 </html>
