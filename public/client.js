@@ -2142,6 +2142,98 @@
         blip(660);
       }
 
+      /* ---------- Interstitial ad (phone only, after a game) ----------
+         Scheduled only from showScoreModal() below — i.e. only once
+         a round/game has fully finished and its scoreboard is being
+         shown. It is never scheduled from any in-game code path, so
+         it can never appear during a game or cover the table/cards
+         while playing. Further guards in showInterstitialAd()
+         re-check, at the moment it would appear: phone width only,
+         cookie consent accepted (window.__cambioAdsConsent, set by
+         the consent script at the end of the body), and the
+         scoreboard still open. Skipping closes it and returns the
+         player to that same scoreboard / lobby underneath. */
+      var interstitialTimer = null;
+      var interstitialCountdownTimer = null;
+      var interstitialShownKey = null;
+      function isPhoneForInterstitial() {
+        try { return !!(window.matchMedia && window.matchMedia("(max-width: 820px)").matches); }
+        catch (e) { return window.innerWidth <= 820; }
+      }
+      function closeInterstitialAd() {
+        if (interstitialCountdownTimer) { clearInterval(interstitialCountdownTimer); interstitialCountdownTimer = null; }
+        var overlay = document.getElementById("interstitial-overlay");
+        if (overlay) { overlay.classList.remove("open"); overlay.hidden = true; }
+      }
+      function cancelInterstitialAd() {
+        if (interstitialTimer) { clearTimeout(interstitialTimer); interstitialTimer = null; }
+        closeInterstitialAd();
+      }
+      function showInterstitialAd() {
+        var overlay = document.getElementById("interstitial-overlay");
+        var skipBtn = document.getElementById("interstitial-skip");
+        if (!overlay || !skipBtn) return;
+        if (!isPhoneForInterstitial()) return;
+        if (window.__cambioAdsConsent !== true) return;
+        var scoreOverlay = document.getElementById("score-overlay");
+        if (!scoreOverlay || !scoreOverlay.classList.contains("open")) return;
+        overlay.hidden = false;
+        overlay.classList.add("open");
+        var remaining = 5;
+        skipBtn.disabled = true;
+        skipBtn.textContent = "Skip in " + remaining;
+        if (interstitialCountdownTimer) clearInterval(interstitialCountdownTimer);
+        interstitialCountdownTimer = setInterval(function () {
+          remaining--;
+          if (remaining > 0) {
+            skipBtn.textContent = "Skip in " + remaining;
+          } else {
+            clearInterval(interstitialCountdownTimer); interstitialCountdownTimer = null;
+            skipBtn.disabled = false;
+            skipBtn.textContent = "Skip";
+            try { skipBtn.focus(); } catch (e) {}
+          }
+        }, 1000);
+      }
+      function scheduleInterstitialAd(data) {
+        if (!data) return;
+        if (!isPhoneForInterstitial()) return;
+        if (window.__cambioAdsConsent !== true) return;
+        var key = [data.round, (data.scores || []).join(","), (data.roundWins || []).join(","), (data.players || []).map(function (p) { return p.name; }).join("|")].join("::");
+        if (interstitialShownKey === key) return;
+        interstitialShownKey = key;
+        if (interstitialTimer) clearTimeout(interstitialTimer);
+        /* The scoreboard itself opens 700ms after showScoreModal();
+           wait a little longer so it is seen first, then show the
+           interstitial over it. Closing the scoreboard (Next round /
+           Back to menu / next round starting) cancels this via the
+           observer below. */
+        interstitialTimer = setTimeout(function () {
+          interstitialTimer = null;
+          showInterstitialAd();
+        }, 1600);
+      }
+      (function setupInterstitialAd() {
+        var skipBtn = document.getElementById("interstitial-skip");
+        if (skipBtn) skipBtn.addEventListener("click", function () {
+          if (skipBtn.disabled) return;
+          closeInterstitialAd();
+        });
+        var scoreOverlay = document.getElementById("score-overlay");
+        if (scoreOverlay && window.MutationObserver) {
+          new MutationObserver(function () {
+            if (!scoreOverlay.classList.contains("open")) {
+              /* Scoreboard closed — a new round / session is starting,
+                 so nothing may appear over the table. Cancel any
+                 pending interstitial, close any showing one, and
+                 allow the next finished game to show one again. */
+              cancelInterstitialAd();
+              interstitialShownKey = null;
+            }
+          }).observe(scoreOverlay, { attributes: true, attributeFilter: ["class"] });
+        }
+      })();
+
       function showScoreModal(data, canControl) {
         const winnerNames = data.winners.map(i => data.players[i].name).join(" and ");
         $("#score-title").textContent = data.winners.length > 1
@@ -2168,6 +2260,7 @@
         $("#score-btns").style.display = canControl ? "" : "none";
         $("#score-wait").hidden = !!canControl;
         setTimeout(() => $("#score-overlay").classList.add("open"), 700);
+        scheduleInterstitialAd(data);
       }
       $("#score-next").addEventListener("click", () => {
         $("#score-overlay").classList.remove("open");

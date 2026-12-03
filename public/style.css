@@ -913,6 +913,37 @@
         .ad-slot-side.right { right: 20px; }
       }
 
+      /* ---------- Interstitial ad (phone only, after a game) ----------
+         A full-screen overlay shown ONLY after a game has finished
+         and its final scoreboard is already on screen — never during
+         a game and never over the table or cards while playing.
+         Hidden on desktop / wider screens entirely. */
+      .interstitial-overlay {
+        position: fixed; inset: 0; z-index: 90;
+        display: none; align-items: center; justify-content: center;
+        padding: 18px 14px; background: rgba(8, 14, 10, .96);
+      }
+      .interstitial-overlay[hidden] { display: none !important; }
+      .interstitial-overlay.open { display: flex; }
+      @media (min-width: 821px) {
+        .interstitial-overlay { display: none !important; }
+      }
+      .interstitial-inner {
+        width: 100%; max-width: 480px; max-height: 92vh; overflow: auto;
+        background: var(--panel); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 18px;
+        padding: 22px 18px; box-shadow: var(--shadow);
+        display: flex; flex-direction: column; align-items: center; gap: 16px;
+        text-align: center;
+      }
+      .interstitial-inner .interstitial-label {
+        font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+      .ad-slot-interstitial { width: 100%; min-height: 280px; flex: 1 1 auto; }
+      .interstitial-skip { width: 100%; max-width: 320px; }
+      .interstitial-skip:disabled { opacity: .55; cursor: default; }
+
       /* ---------- Cookie consent banner ----------
          A banner at the top of the page flow, not a pop-up and
          not an overlay: it sits above the content and scrolls

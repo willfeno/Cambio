@@ -475,6 +475,31 @@
       </div>
     </div>
 
+    <!-- ================= INTERSTITIAL AD (PHONE ONLY) =================
+         Full-screen interstitial shown only AFTER a game has
+         completed and the final scoreboard above is already on
+         screen — never during a game, and never over the table or
+         cards while playing. Phone only (see CSS + the phone check
+         in scheduleInterstitialAd). Gated behind cookie consent
+         exactly like the other ads: it is only scheduled / shown
+         when window.__cambioAdsConsent is true, and no live ads
+         are served until Google approves the site.
+         After approval (and only after cookie consent), place the
+         AdSense interstitial ad unit code INSIDE the
+         .ad-slot-interstitial placeholder below, replacing its
+         placeholder note. -->
+    <div class="interstitial-overlay" id="interstitial-overlay" role="dialog" aria-modal="true" aria-label="Advertisement" hidden>
+      <div class="interstitial-inner">
+        <span class="interstitial-label">Advertisement</span>
+        <!-- AdSense interstitial ad unit goes here (after approval, consent-gated as above). -->
+        <div class="ad-slot ad-slot-interstitial" data-ad-slot="interstitial-after-game" role="complementary" aria-label="Advertisement">
+          <span class="ad-label">Advertisement</span>
+          <span class="ad-note">Ad space — ads will appear here once approved</span>
+        </div>
+        <button class="btn gold interstitial-skip" id="interstitial-skip" type="button" disabled>Skip in 5</button>
+      </div>
+    </div>
+
     <!-- ================= NAME POP-UP ================= -->
     <div class="overlay" id="name-overlay">
       <div class="modal">
@@ -491,7 +516,6 @@
 
         
     
-  
-    <script src="client.js"></script>
+  <script src="client.js"></script>
   </body>
 </html>
