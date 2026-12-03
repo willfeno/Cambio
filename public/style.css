@@ -913,11 +913,15 @@
         .ad-slot-side.right { right: 20px; }
       }
 
-      /* ---------- Interstitial ad (phone only, after a game) ----------
+      /* ---------- Interstitial ad (after a game) ----------
          A full-screen overlay shown ONLY after a game has finished
          and its final scoreboard is already on screen — never during
          a game and never over the table or cards while playing.
-         Hidden on desktop / wider screens entirely. */
+         Shown on phone and computer alike.
+         DISPLAY / PICTURE ADS ONLY: the slot below is a display
+         (image) ad slot — no video ads may appear in it, and the
+         guard rule under .ad-slot-interstitial hides any video
+         element if one were ever injected into the slot. */
       .interstitial-overlay {
         position: fixed; inset: 0; z-index: 90;
         display: none; align-items: center; justify-content: center;
@@ -925,9 +929,6 @@
       }
       .interstitial-overlay[hidden] { display: none !important; }
       .interstitial-overlay.open { display: flex; }
-      @media (min-width: 821px) {
-        .interstitial-overlay { display: none !important; }
-      }
       .interstitial-inner {
         width: 100%; max-width: 480px; max-height: 92vh; overflow: auto;
         background: var(--panel); color: var(--ink);
@@ -941,6 +942,9 @@
         color: var(--ink-soft);
       }
       .ad-slot-interstitial { width: 100%; min-height: 280px; flex: 1 1 auto; }
+      /* Display/picture ads only — never render a video creative
+         inside the interstitial slot. */
+      .ad-slot-interstitial video { display: none !important; }
       .interstitial-skip { width: 100%; max-width: 320px; }
       .interstitial-skip:disabled { opacity: .55; cursor: default; }
 

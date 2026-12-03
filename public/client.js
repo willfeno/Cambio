@@ -2142,24 +2142,24 @@
         blip(660);
       }
 
-      /* ---------- Interstitial ad (phone only, after a game) ----------
+      /* ---------- Interstitial ad (after a game) ----------
          Scheduled only from showScoreModal() below — i.e. only once
          a round/game has fully finished and its scoreboard is being
          shown. It is never scheduled from any in-game code path, so
          it can never appear during a game or cover the table/cards
-         while playing. Further guards in showInterstitialAd()
-         re-check, at the moment it would appear: phone width only,
-         cookie consent accepted (window.__cambioAdsConsent, set by
-         the consent script at the end of the body), and the
-         scoreboard still open. Skipping closes it and returns the
-         player to that same scoreboard / lobby underneath. */
+         while playing. Shown on phone and computer alike. Further
+         guards in showInterstitialAd() re-check, at the moment it
+         would appear: cookie consent accepted
+         (window.__cambioAdsConsent, set by the consent script at
+         the end of the body), and the scoreboard still open.
+         Skipping closes it and returns the player to that same
+         scoreboard / lobby underneath.
+         The slot is display/picture format only — no video ads —
+         and Skip unlocks after a 2-second countdown
+         ("Skip in 2", then "Skip in 1", then "Skip"). */
       var interstitialTimer = null;
       var interstitialCountdownTimer = null;
       var interstitialShownKey = null;
-      function isPhoneForInterstitial() {
-        try { return !!(window.matchMedia && window.matchMedia("(max-width: 820px)").matches); }
-        catch (e) { return window.innerWidth <= 820; }
-      }
       function closeInterstitialAd() {
         if (interstitialCountdownTimer) { clearInterval(interstitialCountdownTimer); interstitialCountdownTimer = null; }
         var overlay = document.getElementById("interstitial-overlay");
@@ -2173,13 +2173,12 @@
         var overlay = document.getElementById("interstitial-overlay");
         var skipBtn = document.getElementById("interstitial-skip");
         if (!overlay || !skipBtn) return;
-        if (!isPhoneForInterstitial()) return;
         if (window.__cambioAdsConsent !== true) return;
         var scoreOverlay = document.getElementById("score-overlay");
         if (!scoreOverlay || !scoreOverlay.classList.contains("open")) return;
         overlay.hidden = false;
         overlay.classList.add("open");
-        var remaining = 5;
+        var remaining = 2;
         skipBtn.disabled = true;
         skipBtn.textContent = "Skip in " + remaining;
         if (interstitialCountdownTimer) clearInterval(interstitialCountdownTimer);
@@ -2197,7 +2196,6 @@
       }
       function scheduleInterstitialAd(data) {
         if (!data) return;
-        if (!isPhoneForInterstitial()) return;
         if (window.__cambioAdsConsent !== true) return;
         var key = [data.round, (data.scores || []).join(","), (data.roundWins || []).join(","), (data.players || []).map(function (p) { return p.name; }).join("|")].join("::");
         if (interstitialShownKey === key) return;
