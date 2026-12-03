@@ -856,6 +856,79 @@
       .score-table td.num, .score-table th.num { text-align: right; }
       .score-table tr.winner td { font-weight: 700; color: var(--accent-ink); }
       .mini-cards { font-size: 13px; color: var(--ink-soft); }
+
+      /* ---------- Footer, About & Privacy (AdSense readiness) ---------- */
+      .site-footer {
+        max-width: 880px; margin: 0 auto; padding: 22px 16px 40px;
+        border-top: 1px solid var(--line); text-align: center;
+      }
+      .site-footer nav { display: flex; justify-content: center; gap: 6px 22px; flex-wrap: wrap; }
+      .site-footer .foot-link {
+        background: none; border: none; padding: 8px 4px; min-height: 44px;
+        color: var(--accent-ink); font-weight: 700; font-size: 15px;
+      }
+      .site-footer p { color: var(--ink-soft); font-size: 13px; margin: 8px 0 0; }
+      .site-footer a { color: var(--accent-ink); }
+      .info-body { max-width: 640px; margin: 0 auto; }
+      .info-body h2 { font-size: 34px; margin: 10px 0 4px; }
+      .info-body .updated { color: var(--ink-soft); font-size: 13.5px; margin: 0 0 6px; }
+      .info-body h3 { font-size: 20px; margin: 24px 0 6px; color: var(--accent-ink); }
+      .info-body p, .info-body li { line-height: 1.55; font-size: 16px; }
+      .info-body ul { margin: 6px 0; padding-left: 22px; }
+      .info-body a { color: var(--accent-ink); font-weight: 600; }
+
+      /* ---------- Ad slot placeholders (empty — no live ads yet) ----------
+         Each slot is an empty, clearly labelled placeholder showing
+         where an AdSense ad unit will go after approval. They sit in
+         the page flow or in the empty margins only: they never cover
+         the game table or any cards, and none of them is a pop-up. */
+      .ad-slot {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 3px; text-align: center;
+        background: var(--panel); border: 1px dashed var(--ink-soft); border-radius: 12px;
+        color: var(--ink-soft); padding: 12px;
+      }
+      .ad-slot .ad-label {
+        font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
+      }
+      .ad-slot .ad-note { font-size: 12.5px; }
+      /* Homepage banner — in the flow below the menu. */
+      .ad-slot-home { max-width: 728px; min-height: 110px; margin: 26px auto 0; }
+      /* Between games — inside the scoreboard, shown only when a
+         round has ended, never while cards are in play. */
+      .ad-slot-between { min-height: 100px; margin-top: 16px; }
+      /* Desktop side slots — fixed in the empty margins either side
+         of the centred page, wide screens only. The page column is
+         880px wide, so at 1340px and up there is at least 214px of
+         empty margin each side and a 160px slot can never overlap
+         the menu, the table or any cards. Hidden below that width,
+         including on every phone. */
+      .ad-slot-side { display: none; }
+      @media (min-width: 1340px) {
+        .ad-slot-side {
+          display: flex; position: fixed; top: 50%; transform: translateY(-50%);
+          width: 160px; height: min(600px, 82vh); z-index: 5;
+        }
+        .ad-slot-side.left { left: 20px; }
+        .ad-slot-side.right { right: 20px; }
+      }
+
+      /* ---------- Cookie consent banner ----------
+         A banner at the top of the page flow, not a pop-up and
+         not an overlay: it sits above the content and scrolls
+         away with the page, so it never covers the menu, the
+         game table or any cards. It stays away once the visitor
+         has chosen. */
+      .cookie-banner {
+        width: calc(100% - 24px); max-width: 720px; margin: 14px auto 0;
+        background: var(--panel); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+        padding: 16px 18px;
+      }
+      .cookie-banner[hidden] { display: none; }
+      .cookie-banner p { margin: 0; font-size: 14.5px; line-height: 1.5; }
+      .cookie-banner a { color: var(--accent-ink); font-weight: 600; }
+      .cookie-banner .btn-row { margin-top: 12px; }
       @media (max-width: 520px) {
         :root {
           --cw: clamp(36px, 10.5vw, 46px);

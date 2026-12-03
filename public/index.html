@@ -10,6 +10,7 @@
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Cambio" />
+    <meta name="google-adsense-account" content="ca-pub-4558445760095016" />
     <title>Play Cambio Online | Free Cambio Card Game</title>
     <meta name="description" content="Play Cambio online for free — the memory card game where you peek at two cards, swap, snap and call Cambio to finish with the lowest score. Play against computer players or host a game for 2–6 friends, no install or account needed." />
     <link rel="canonical" href="https://www.cambiogame.co.uk/" />
@@ -41,7 +42,24 @@
     <script src="config.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
+
   <body>
+    <!-- ================= COOKIE CONSENT BANNER =================
+         Shown at the top of the page on a first visit only; the
+         choice is remembered. It sits in the page flow, so it
+         never covers the menu, the table or any cards.
+         Advertising stays blocked until the visitor accepts:
+         no AdSense code is loaded anywhere on this page, and the
+         only place it may ever be started is loadAdsAfterConsent()
+         in the consent script at the end of the body. -->
+    <div class="cookie-banner" id="cookie-banner" role="region" aria-label="Cookie consent" hidden>
+      <p>We use cookies to run the game and, if you accept, for Google AdSense advertising. No advertising cookies are set until you accept. See our <a href="#" id="cookie-privacy-link">Privacy Policy</a>.</p>
+      <div class="btn-row">
+        <button class="btn" id="cookie-decline">Decline</button>
+        <button class="btn gold" id="cookie-accept">Accept</button>
+      </div>
+    </div>
+
     <main class="wrap">
 
       <!-- ================= HOME ================= -->
@@ -78,6 +96,14 @@
           </button>
         </nav>
         <p class="home-note">Works on phone and computer — no install, no account.</p>
+        <!-- AdSense placeholder — homepage banner, below the menu.
+             After approval (and only after cookie consent), replace
+             this placeholder with the AdSense ad unit code for this
+             position. -->
+        <div class="ad-slot ad-slot-home" data-ad-slot="home-banner" role="complementary" aria-label="Advertisement">
+          <span class="ad-label">Advertisement</span>
+          <span class="ad-note">Ad space — ads will appear here once approved</span>
+        </div>
       </section>
 
       <!-- ================= PLAY SETUP ================= -->
@@ -298,6 +324,64 @@
         </div>
       </section>
 
+      <!-- ================= ABOUT ================= -->
+      <section class="view" id="view-about">
+        <button class="backlink" data-back="home">← Back</button>
+        <div class="info-body">
+          <h2>About Cambio</h2>
+          <p>Cambio is a fast, sneaky memory card game for 2–6 players, played here in your browser for free — no download, no install and no account. Every player starts with just four cards face down in front of them, and most of the game is played without ever seeing them. The lowest score wins, so the whole game is about remembering what you have, swapping out the cards you don't want, and knowing the moment to stop.</p>
+          <h3>How a game unfolds</h3>
+          <p>At the start you may peek at the two cards nearest to you — once — and then they go back face down. From then on it's down to memory. On your turn you pick up one card, either face down from the draw pile or the face-up top card of the discard pile, and either swap it into your hand or, if you drew it, throw it straight away. The card you replace lands face up in the middle for everyone to see.</p>
+          <p>Two things keep everyone honest and alert. First, snapping: whenever a card lands face up in the middle, anyone who knows a card of the same rank — theirs or an opponent's — can snap it onto the pile, shedding a card or forcing a swap. Get a snap wrong and you take a penalty card instead. Second, powers: discarding a Jack, Queen or King lets you swap cards around the table or peek at one, so no hand is ever quite as safe as its owner thinks.</p>
+          <p>When you believe your total is low enough, you call Cambio on your turn. Your cards are locked, everyone else gets one last turn, and then all the cards are turned over. Card values decide it: a red King is worth −1, a Joker 0, Aces 1, number cards their face value, and Jacks, Queens and black Kings 10 each.</p>
+          <h3>Ways to play</h3>
+          <p>Practice games pit you against computer opponents at three skill levels, with achievements to chase. To play with friends, one person hosts a table and shares its five-letter code; everyone else joins from their own phone or computer, and any empty seats are filled by computer players. An optional card memory aid can label the cards you've seen — turn it off for the full memory test.</p>
+          <p>The full rules, card values and powers are on the How to Play page. Questions about the game or this site: <a href="mailto:willfenoughty@live.co.uk">willfenoughty@live.co.uk</a>.</p>
+          <div class="btn-row">
+            <button class="btn gold" id="about-rules">Read How to Play</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PRIVACY POLICY ================= -->
+      <section class="view" id="view-privacy">
+        <button class="backlink" data-back="home">← Back</button>
+        <div class="info-body">
+          <h2>Privacy Policy</h2>
+          <p class="updated">Last updated: 3 December 2026</p>
+          <p>This page explains what information Cambio (cambiogame.co.uk) collects when you play, how it is used, and the choices you have. Cambio is a free browser game: there are no accounts, no sign-up and nothing to buy.</p>
+          <h3>What we collect</h3>
+          <p>The game only handles the small amount of information it needs to run a table:</p>
+          <ul>
+            <li><b>The name you choose for a game.</b> You type a display name when you start, host or join a game. It is shown to the other players at your table for that game and is not linked to any account.</li>
+            <li><b>Your game code.</b> Online tables are identified by a five-letter code, which is passed between players' devices so everyone joins the same table.</li>
+            <li><b>Basic technical and hosting data.</b> As with any website, our hosting and the live-message relay that connects players may process technical data such as your IP address, browser and device type, and the times of requests, in order to serve the site, connect your game and keep the service secure.</li>
+          </ul>
+          <p>We do not collect payment details, precise location, contacts, or any account or password information — the game has none. Gameplay itself (hands, moves and scores) is exchanged between the devices at the table while the game is running so the game can be played; it is not kept as a player profile.</p>
+          <h3>Cookies</h3>
+          <p>This site uses a small number of cookies and similar browser storage:</p>
+          <ul>
+            <li><b>Essential choice storage</b> — to remember the cookie choice you make in our consent banner, so we don't ask you on every visit.</li>
+            <li><b>Advertising cookies</b> — only if you accept them, as described under Google AdSense below. No advertising cookies are set, and no advertising code is loaded, before you accept.</li>
+          </ul>
+          <p>You can decline cookies in the banner and still play the game in full. You can change your mind at any time using the Cookie Settings link in the footer, and you can also clear cookies and site data in your browser settings.</p>
+          <h3>Google AdSense and advertising</h3>
+          <p>This site is prepared to show advertising through Google AdSense. When ads are served on this site:</p>
+          <ul>
+            <li>Google and its advertising partners may use cookies to serve ads based on your previous visits to this and other websites.</li>
+            <li>Google's use of advertising cookies enables it and its partners to serve ads to you based on your visits to this site and/or other sites on the internet.</li>
+            <li>You can opt out of personalised advertising by visiting Google's Ads Settings (adssettings.google.com), and you can learn more about how Google uses data at google.com/policies/technologies/partner-sites.</li>
+          </ul>
+          <p>Until advertising is switched on, the ad spaces on this site are empty placeholders and no adverts are loaded.</p>
+          <h3>Who data is shared with</h3>
+          <p>Only the providers needed to run the site: our website hosting, the live-message relay that connects players in an online game, and — once advertising is live and you have consented — Google AdSense as described above. We do not sell personal data.</p>
+          <h3>Age, price and fair play</h3>
+          <p>Cambio is intended for players aged 13 and over. The game is completely free to play: there are no charges, no in-game purchases and no prizes. Please play fairly — don't use tools to view other players' hidden cards or interfere with other players' games.</p>
+          <h3>Contact</h3>
+          <p>Questions about this policy or your data: <a href="mailto:willfenoughty@live.co.uk">willfenoughty@live.co.uk</a>.</p>
+        </div>
+      </section>
+
       <!-- ================= GAME ================= -->
       <section class="view" id="view-game">
         <div class="game-top">
@@ -338,6 +422,31 @@
       </section>
     </main>
 
+    <!-- ================= FOOTER ================= -->
+    <footer class="site-footer">
+      <nav aria-label="Footer">
+        <button class="foot-link" id="footer-about">About</button>
+        <button class="foot-link" id="footer-privacy">Privacy Policy</button>
+        <button class="foot-link" id="footer-cookies">Cookie Settings</button>
+      </nav>
+      <p>Cambio — the free online card game. For players aged 13+. Contact: <a href="mailto:willfenoughty@live.co.uk">willfenoughty@live.co.uk</a></p>
+    </footer>
+
+    <!-- AdSense placeholders — desktop side slots.
+         After approval (and only after cookie consent), replace each
+         placeholder with the AdSense ad unit code for that position.
+         Wide screens only (see CSS): they sit in the empty margins
+         and never cover the game table or any cards. On phones they
+         do not appear at all — there are no pop-up ads. -->
+    <div class="ad-slot ad-slot-side left" data-ad-slot="side-left" role="complementary" aria-label="Advertisement">
+      <span class="ad-label">Advertisement</span>
+      <span class="ad-note">Ad space</span>
+    </div>
+    <div class="ad-slot ad-slot-side right" data-ad-slot="side-right" role="complementary" aria-label="Advertisement">
+      <span class="ad-label">Advertisement</span>
+      <span class="ad-note">Ad space</span>
+    </div>
+
     <!-- ================= SCORE MODAL ================= -->
     <div class="overlay" id="score-overlay">
       <canvas id="fireworks-canvas" aria-hidden="true"></canvas>
@@ -348,6 +457,16 @@
           <thead><tr><th>Pos</th><th>Player</th><th class="num">This round</th><th class="num">Rounds won</th></tr></thead>
           <tbody id="score-body"></tbody>
         </table>
+        <!-- AdSense placeholder — between games. This slot only
+             appears on the scoreboard after a round has ended,
+             never over the table while a game is being played.
+             After approval (and only after cookie consent), replace
+             this placeholder with the AdSense ad unit code for this
+             position. -->
+        <div class="ad-slot ad-slot-between" data-ad-slot="between-games" role="complementary" aria-label="Advertisement">
+          <span class="ad-label">Advertisement</span>
+          <span class="ad-note">Ad space — ads will appear here once approved</span>
+        </div>
         <div class="btn-row" id="score-btns">
           <button class="btn" id="score-home">Back to menu</button>
           <button class="btn gold" id="score-next">Next round</button>
@@ -370,6 +489,9 @@
       </div>
     </div>
 
-        <script src="client.js"></script>
+        
+    
+  
+    <script src="client.js"></script>
   </body>
 </html>

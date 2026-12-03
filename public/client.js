@@ -1,3 +1,4 @@
+
       "use strict";
       const $ = s => document.querySelector(s);
 
@@ -148,6 +149,10 @@
       document.querySelectorAll("[data-back]").forEach(b =>
         b.addEventListener("click", () => show(b.getAttribute("data-back"))));
       $("#btn-rules").addEventListener("click", () => { rulesReturn = "home"; show("rules"); });
+      $("#footer-about").addEventListener("click", () => show("about"));
+      $("#footer-privacy").addEventListener("click", () => show("privacy"));
+      $("#cookie-privacy-link").addEventListener("click", e => { e.preventDefault(); show("privacy"); });
+      $("#about-rules").addEventListener("click", () => { rulesReturn = "about"; show("rules"); });
       $("#btn-settings").addEventListener("click", () => show("settings"));
       $("#btn-achievements").addEventListener("click", () => show("achievements"));
       $("#rules-back").addEventListener("click", () => show(rulesReturn));
@@ -3730,4 +3735,82 @@
       }
 
       renderRules();
-    
+
+/* ============================================================
+         COOKIE CONSENT + ADSENSE GATE
+         - The banner shows on a first visit only; the visitor's
+           choice (accepted / declined) is remembered in this
+           browser so they are not asked again.
+         - Advertising is BLOCKED until consent is given: the
+           AdSense library is not in the static HTML at all, and
+           the .ad-slot placeholders stay empty.
+         - The ONLY place the AdSense library may be started is
+           loadAdsAfterConsent() below, which injects it into the
+           head. It runs only when the stored choice is
+           "accepted". No ad units are filled until Google
+           approves the site.
+         ============================================================ */
+      (function () {
+        "use strict";
+        var KEY = "cambio-cookie-consent";
+        var memoryChoice = null;
+        function readChoice() {
+          try { return window.localStorage.getItem(KEY) || memoryChoice; }
+          catch (e) { return memoryChoice; }
+        }
+        function saveChoice(choice) {
+          memoryChoice = choice;
+          try { window.localStorage.setItem(KEY, choice); } catch (e) { /* choice kept for this visit */ }
+          try {
+            document.cookie = KEY + "=" + choice + "; max-age=" + (60 * 60 * 24 * 180) + "; path=/; SameSite=Lax";
+          } catch (e) { /* cookie is a backup only */ }
+        }
+        /* AdSense entry point — the ONLY place the AdSense
+           library is loaded, and only after cookie consent.
+           Injects the exact AdSense tag into <head>:
+           async, src with client=ca-pub-4558445760095016,
+           crossorigin="anonymous". Guarded so it loads once.
+           No ad units are filled here, so no live ads show
+           until Google approves the site. */
+        var adsenseLoaded = false;
+        function loadAdsAfterConsent() {
+          window.__cambioAdsConsent = true;
+          if (adsenseLoaded) return;
+          if (document.querySelector('script[src^="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]')) { adsenseLoaded = true; return; }
+          adsenseLoaded = true;
+          var s = document.createElement("script");
+          s.async = true;
+          s.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4558445760095016";
+          s.crossOrigin = "anonymous";
+          document.head.appendChild(s);
+        }
+        window.__cambioAdsConsent = false;
+        var banner = document.getElementById("cookie-banner");
+        function hideBanner() { if (banner) banner.hidden = true; }
+        function showBanner() { if (banner) banner.hidden = false; }
+        var choice = readChoice();
+        if (choice === "accepted") {
+          loadAdsAfterConsent();
+          hideBanner();
+        } else if (choice === "declined") {
+          hideBanner();
+        } else {
+          showBanner();
+        }
+        var accept = document.getElementById("cookie-accept");
+        var decline = document.getElementById("cookie-decline");
+        if (accept) accept.addEventListener("click", function () {
+          saveChoice("accepted");
+          loadAdsAfterConsent();
+          hideBanner();
+        });
+        if (decline) decline.addEventListener("click", function () {
+          saveChoice("declined");
+          window.__cambioAdsConsent = false;
+          hideBanner();
+        });
+        /* Footer "Cookie Settings" re-opens the banner so the
+           visitor can change their choice at any time. */
+        var settingsLink = document.getElementById("footer-cookies");
+        if (settingsLink) settingsLink.addEventListener("click", showBanner);
+      })();
