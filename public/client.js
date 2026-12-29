@@ -343,7 +343,14 @@
          colours that day:
            - the game RNG (gameRandom, below) is seeded from the
              date and used for every shuffle and every
-             computer-player random choice in the daily game;
+             computer-player random choice in the daily game,
+             split into separate streams (deck, and one per bot
+             for its decisions and one per bot for its snaps) so
+             timer order and tap speed can never shift a roll;
+             bot snaps in particular are decided the moment a
+             card lands (planDailyBotSnaps) and always play out
+             before the snap window closes, so pressing Use
+             power quickly cannot dodge one;
            - there is NO wheel spin in the Daily: the turn order
              is predefined for the day, derived deterministically
              from the date seed (dailyTurnOrder below), stated on
@@ -1508,21 +1515,36 @@
          computer-player random choice come out identical for
          everyone that day. (The Daily has no wheel to seed —
          its turn order is predefined from the date, above.)
-         Every other game keeps ordinary
-         Math.random(). G is declared below; this is only ever
+         Daily randomness is split into separate named STREAMS —
+         "deck" for shuffles, "bot-<seat>" for a bot's turn and
+         power decisions, "bot-<seat>-snap" for its snap rolls —
+         each seeded from the date plus its name. That way the
+         order in which timers happen to fire can never shift
+         another bot's rolls: a bot's decisions depend only on
+         the date and on what has happened in the game, never on
+         how fast the player taps. The "deck" stream keeps the
+         original "|game" seed, so the deal and draw-pile order
+         for a given date are exactly what they always were.
+         Every other game keeps ordinary Math.random() whatever
+         stream is named. G is declared below; this is only ever
          called once a game exists. */
-      function gameRandom() {
+      function gameRandom(stream) {
         if (G && G.daily) {
-          G.rngState = (G.rngState + 0x6D2B79F5) >>> 0;
-          let t = G.rngState;
+          const name = stream || "game";
+          if (!G.rngStreams) G.rngStreams = {};
+          if (!(name in G.rngStreams))
+            G.rngStreams[name] = hashSeed("cambio-daily|" + G.daily.dateKey + "|stream|" + name);
+          G.rngStreams[name] = (G.rngStreams[name] + 0x6D2B79F5) >>> 0;
+          let t = G.rngStreams[name];
           t = Math.imul(t ^ (t >>> 15), t | 1);
           t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
           return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         }
         return Math.random();
       }
+      function botStream(idx) { return "bot-" + idx; }
       function randomIndex(n) {
-        if (G && G.daily) return Math.floor(gameRandom() * n);
+        if (G && G.daily) return Math.floor(gameRandom("wheel") * n);
         if (window.crypto && crypto.getRandomValues) {
           const a = new Uint32Array(1);
           const limit = Math.floor(4294967296 / n) * n;
@@ -1532,7 +1554,7 @@
         return Math.floor(Math.random() * n);
       }
       function shuffle(a) {
-        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(gameRandom() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(gameRandom("deck") * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
         return a;
       }
       function powerOf(card) {
@@ -1569,7 +1591,11 @@
         G = {
           players, code: code || null, mode,
           daily: (opts && opts.daily) || null,
-          rngState: (opts && opts.daily) ? hashSeed("cambio-daily|" + opts.daily.dateKey + "|game") : 0,
+          /* Daily RNG streams (see gameRandom). The deck stream
+             is seeded with the original "|game" seed so each
+             date's deal and draw-pile order never change; the
+             per-bot streams seed themselves lazily from the date. */
+          rngStreams: (opts && opts.daily) ? { deck: hashSeed("cambio-daily|" + opts.daily.dateKey + "|game") } : {},
           achDiff: (mode === "local" || mode === "online") ? settings.difficulty : null,
           round: 0, totals: players.map(() => 0), roundWins: players.map(() => 0),
           turnCounts: players.map(() => 0),
@@ -2167,10 +2193,10 @@
         // Same early-learning preference as a normal bot turn:
         // swap into an unknown slot to learn the card that flips
         // face up onto the pile.
-        const unkSlotR = randomSlot(p, card => !knowsCard(p, card));
-        if (unkSlotR >= 0 && G.drawn.value <= 6 && gameRandom() < diffCfg().learnChance) slot = unkSlotR;
-        if (isRedKing(G.drawn) && slot < 0) slot = safeBotDiscardSlot(p, -1); // never throw away a drawn red King
-        if (slot >= 0) slot = safeBotDiscardSlot(p, slot); // and never swap a red King out either
+        const unkSlotR = randomSlot(p, card => !knowsCard(p, card), botStream(idx));
+        if (unkSlotR >= 0 && G.drawn.value <= 6 && gameRandom(botStream(idx)) < diffCfg().learnChance) slot = unkSlotR;
+        if (isRedKing(G.drawn) && slot < 0) slot = safeBotDiscardSlot(p, -1, botStream(idx)); // never throw away a drawn red King
+        if (slot >= 0) slot = safeBotDiscardSlot(p, slot, botStream(idx)); // and never swap a red King out either
         let discarded;
         if (slot >= 0) discarded = doSwap(idx, slot);
         else { const c = G.drawn; G.drawn = null; discardCard(idx, c); discarded = c; }
@@ -2604,7 +2630,7 @@
       function givePenaltyCard(fromIdx, toIdx, toSlot) {
         const from = G.players[fromIdx], to = G.players[toIdx];
         const worst = worstKnown(from);
-        const slot = worst ? worst.slot : randomSlot(from, () => true);
+        const slot = worst ? worst.slot : randomSlot(from, () => true, botStream(fromIdx));
         if (slot < 0) return;
         const given = from.hand[slot];
         from.hand[slot] = null;
@@ -2634,6 +2660,10 @@
           "You gave " + G.players[tp].name + " your " + cardLabel(given) + ".");
         render();
         pokeSnapTimer(2300);
+        /* Daily: a bot snap that was already decided and waiting
+           on this give lands now — taking longer to choose the
+           give card never cancels it. */
+        flushDailyBotSnaps(snap, true);
       }
 
       /* Anytime snap (outside the snap windows): the same match /
@@ -2733,7 +2763,13 @@
       /* Pressing Use power during the snap window that follows a
          power discard: the button is live from the moment the
          card lands, and pressing it ends the snap window early —
-         maybePower then goes straight to the power. */
+         maybePower then goes straight to the power. In the Daily
+         the bots' snap decisions were already made the moment
+         the card landed (planDailyBotSnaps), so ending the
+         window early first plays out any snap a bot had already
+         decided on: pressing Use power quickly can never dodge
+         a bot snap, and waiting can never create one. The same
+         moves always meet the same bots. */
       function pressPowerEarly(idx, skip) {
         if (!G || !G.powerButtonLive || idx !== G.powerAwaitIdx) return;
         if (skip && !isHeadsUpGame()) return;
@@ -2742,11 +2778,13 @@
         const snap = G.snap;
         if (snap) {
           if (snap.timer) clearTimeout(snap.timer);
+          snap.closing = true;
           if (snap.pendingGive) {
             const pg = snap.pendingGive;
             snap.pendingGive = null;
             givePenaltyCard(pg.idx, pg.tp, pg.slot);
           }
+          flushDailyBotSnaps(snap, false);
           G.snap = null;
           localSnapPick = null; guestSnapPick = null;
           snap.resolve();
@@ -2756,15 +2794,21 @@
 
       function pokeSnapTimer(ms) {
         const snap = G.snap;
-        if (!snap) return;
+        if (!snap || snap.closing) return;
         if (snap.timer) clearTimeout(snap.timer);
         snap.timer = setTimeout(() => {
           if (!G || G.snap !== snap) return;
+          snap.closing = true;
           if (snap.pendingGive) {
             const pg = snap.pendingGive;
             snap.pendingGive = null;
             givePenaltyCard(pg.idx, pg.tp, pg.slot);
           }
+          /* Daily: any predetermined bot snap that has not fired
+             yet (e.g. it was waiting on a pending give) still
+             happens before the window closes — the window's
+             length never decides whether a bot snaps. */
+          flushDailyBotSnaps(snap, false);
           localSnapPick = null; guestSnapPick = null;
           G.snap = null;
           G.phase = snap.prevPhase;
@@ -2772,7 +2816,50 @@
         }, ms * settings.speed);
       }
 
+      /* The card a bot would snap onto the current top discard,
+         if it knows one: its own matching card first, otherwise
+         the first opponent's matching card it knows about. A bot
+         never snaps its own red King onto the pile — EXCEPT
+         defensively: if the rest of the table already knows this
+         bot holds that red King and a BLACK King has just landed
+         in the middle, the bot snaps its own red King onto it
+         first, before another player can snap it off them and
+         hand them a penalty card. */
+      function botSnapTarget(p, i, target) {
+        let ownSlot = -1;
+        for (let s = 0; s < p.hand.length; s++) {
+          const c = p.hand[s];
+          if (!c || c.rank !== target.rank || !knowsCard(p, c)) continue;
+          if (isRedKing(c)) {
+            const defensive = target.rank === "K" && !target.red && othersKnowCard(i, c);
+            if (!defensive) continue;
+          }
+          ownSlot = s; break;
+        }
+        if (ownSlot >= 0) return { tp: i, slot: ownSlot };
+        for (let j = 0; j < G.players.length; j++) {
+          if (j === i || j === G.cambioCaller || G.players[j].out) continue;
+          const s = G.players[j].hand.findIndex(c => c && c.rank === target.rank && knowsCard(p, c));
+          if (s >= 0) return { tp: j, slot: s };
+        }
+        return null;
+      }
+      /* Neighbouring slots a bot might tap by mistake when it
+         misremembers where a known matching card sits. Never a
+         blunder onto its own red King (unless that snap would
+         itself be the defensive one), and never a neighbour that
+         is itself a known match — the bot would just snap it. */
+      function botSnapNeighbours(p, i, tp, slot, target) {
+        const hand = G.players[tp].hand;
+        return [slot - 1, slot + 1].filter(s =>
+          s >= 0 && s < hand.length && hand[s] &&
+          !(tp === i && isRedKing(hand[s]) && !(target.rank === "K" && !target.red && othersKnowCard(i, hand[s]))) &&
+          !(hand[s].rank === target.rank && knowsCard(p, hand[s]))
+        );
+      }
+
       function scheduleBotSnaps(tok) {
+        if (G.daily) { planDailyBotSnaps(tok); return; }
         const cfg = diffCfg();
         G.players.forEach((p, i) => {
           if (!p.bot) return;
@@ -2788,44 +2875,129 @@
         });
       }
 
-      /* One bot snap attempt inside the current snap window. If
-         the bot spots a card it knows matches but hesitates (the
-         snapChance roll), it gets one more attempt a little later
-         in the same window — like a player who almost went for it
-         and then does — instead of sitting the whole window out.
-         Hard's snapChance is 1, so it never hesitates. */
+      /* DAILY bot snaps are decided the moment the card lands,
+         not inside timers. For every bot seat, in seat order,
+         exactly six rolls are taken from that bot's own seeded
+         snap stream (bot-<seat>-snap) on every snap window —
+         delay, snap-or-hesitate, second delay, second
+         snap-or-not, misremember, neighbour choice — whether or
+         not the bot has a match, so each bot's stream advances
+         by the same amount per window whatever happens. The
+         resulting plans are then played out in delay order
+         (seat order breaks ties) purely for show: the delay
+         only decides WHEN a decided snap lands, never WHETHER
+         it happens. Pressing Use power early, a slow tap, a
+         different animation speed or timer jitter between bots
+         cannot change the outcome — flushDailyBotSnaps plays
+         out any decided snap before the window is allowed to
+         close. A plan is only ever dropped if the game itself
+         has moved on: the player (or an earlier decided bot
+         snap) snapped the card first, the card left that slot,
+         or the top of the pile is no longer that rank — all
+         consequences of moves made, never of tap speed. */
+      function planDailyBotSnaps(tok) {
+        const cfg = diffCfg();
+        const snap = G.snap;
+        const target = snapTarget();
+        snap.botPlans = [];
+        if (!target) return;
+        const plans = [];
+        G.players.forEach((p, i) => {
+          if (!p.bot) return;
+          const stream = "bot-" + i + "-snap";
+          const delay1 = cfg.snapDelayMin + gameRandom(stream) * cfg.snapDelayVar;
+          const snapRoll1 = gameRandom(stream);
+          const delay2 = cfg.snapDelayMin + gameRandom(stream) * cfg.snapDelayVar;
+          const snapRoll2 = gameRandom(stream);
+          const misRoll = gameRandom(stream);
+          const neighbourRoll = gameRandom(stream);
+          if (i === G.cambioCaller || p.out) return;
+          const found = botSnapTarget(p, i, target);
+          if (!found) return; // no known match = no snap; bots never guess blind
+          let delay;
+          if (snapRoll1 < cfg.snapChance) delay = delay1;
+          else if (snapRoll2 < cfg.snapChance) delay = delay1 + delay2; // hesitated, then goes for it
+          else return;
+          let attemptSlot = found.slot;
+          if (cfg.misrememberChance && misRoll < cfg.misrememberChance) {
+            const neighbours = botSnapNeighbours(p, i, found.tp, found.slot, target);
+            if (neighbours.length) attemptSlot = neighbours[Math.floor(neighbourRoll * neighbours.length)];
+          }
+          const attemptCard = G.players[found.tp].hand[attemptSlot];
+          if (!attemptCard) return;
+          plans.push({
+            i, tp: found.tp, slot: found.slot, attemptSlot,
+            attemptCardId: attemptCard.id, rank: target.rank,
+            delay, done: false, deferred: false
+          });
+        });
+        plans.sort((a, b) => (a.delay - b.delay) || (a.i - b.i));
+        snap.botPlans = plans;
+        /* Play the plans out in their decided order, each after
+           its human-like delay. Chaining them (rather than one
+           independent timer per bot) means timer jitter can
+           never swap two bots' snaps around. */
+        let prevDelay = 0;
+        const step = k => {
+          if (k >= plans.length) return;
+          const plan = plans[k];
+          const waitMs = Math.max(0, plan.delay - prevDelay) * settings.speed;
+          prevDelay = plan.delay;
+          setTimeout(() => {
+            if (G && G.snap === snap) executeDailyBotSnapPlan(tok, snap, plan);
+            step(k + 1);
+          }, waitMs);
+        };
+        step(0);
+      }
+      function executeDailyBotSnapPlan(tok, snap, plan) {
+        if (plan.done) return;
+        if (!alive(tok) || !G.snap || G.snap !== snap) { plan.done = true; return; }
+        const p = G.players[plan.i];
+        if (!p || p.out || plan.i === G.cambioCaller || snap.failed.has(plan.i)) { plan.done = true; return; }
+        if (snap.pendingGive) { plan.deferred = true; return; } // decided snap waits for the give, then lands
+        plan.done = true;
+        const top = snapTarget();
+        if (!top || top.rank !== plan.rank) return;
+        const owner = G.players[plan.tp];
+        const card = owner && owner.hand[plan.attemptSlot];
+        if (!card || card.id !== plan.attemptCardId) return; // the card moved — a move changed this, not timing
+        handleSnapAttempt(plan.i, plan.tp, plan.attemptSlot);
+      }
+      /* Play out decided Daily bot snaps now. With onlyDeferred,
+         just the ones whose moment already passed while a human
+         give was pending (called when that give resolves, so a
+         bot snap is never brought forward past a player's chance
+         to snap first); otherwise every remaining plan, called
+         as the window closes so no decided snap is ever lost
+         to the window ending. */
+      function flushDailyBotSnaps(snap, onlyDeferred) {
+        if (!G || !G.daily || !snap || !snap.botPlans) return;
+        snap.botPlans.forEach(plan => {
+          if (plan.done) return;
+          if (onlyDeferred && !plan.deferred) return;
+          executeDailyBotSnapPlan(session, snap, plan);
+        });
+      }
+
+      /* One bot snap attempt inside the current snap window
+         (practice and online games). If the bot spots a card it
+         knows matches but hesitates (the snapChance roll), it
+         gets one more attempt a little later in the same window
+         — like a player who almost went for it and then does —
+         instead of sitting the whole window out. Hard's
+         snapChance is 1, so it never hesitates. The Daily does
+         not use this: its snaps are predetermined instead (see
+         planDailyBotSnaps), so tap speed cannot change them. */
       function botSnapAttempt(tok, cfg, p, i, triesLeft) {
           setTimeout(() => {
             if (!alive(tok) || !G.snap || G.snap.failed.has(i) || G.snap.pendingGive || p.out) return;
             const target = snapTarget();
             if (!target) return;
-            let tp = -1, slot = -1;
-            // A bot never snaps its own red King onto the pile —
-            // EXCEPT defensively: if the rest of the table already
-            // knows this bot holds that red King and a BLACK King
-            // has just landed in the middle, the bot snaps its own
-            // red King onto it first, before another player can
-            // snap it off them and hand them a penalty card.
-            let ownSlot = -1;
-            for (let s = 0; s < p.hand.length; s++) {
-              const c = p.hand[s];
-              if (!c || c.rank !== target.rank || !knowsCard(p, c)) continue;
-              if (isRedKing(c)) {
-                const defensive = target.rank === "K" && !target.red && othersKnowCard(i, c);
-                if (!defensive) continue;
-              }
-              ownSlot = s; break;
-            }
-            if (ownSlot >= 0) { tp = i; slot = ownSlot; }
-            else {
-              for (let j = 0; j < G.players.length; j++) {
-                if (j === i || j === G.cambioCaller || G.players[j].out) continue;
-                const s = G.players[j].hand.findIndex(c => c && c.rank === target.rank && knowsCard(p, c));
-                if (s >= 0) { tp = j; slot = s; break; }
-              }
-            }
-            if (tp >= 0) {
-              if (gameRandom() < cfg.snapChance) {
+            const found = botSnapTarget(p, i, target);
+            if (found) {
+              const tp = found.tp, slot = found.slot;
+              if (gameRandom(botStream(i)) < cfg.snapChance) {
                 let attemptSlot = slot;
                 // No blind guessing at any level: a bot only ever
                 // snaps when it believes it knows a matching card.
@@ -2836,18 +3008,9 @@
                 // card next to it instead. Easy mixes up the
                 // position on about 1 in 5 of its snap attempts,
                 // Moderate on about 1 in 10, Hard never.
-                if (cfg.misrememberChance && gameRandom() < cfg.misrememberChance) {
-                  const hand = G.players[tp].hand;
-                  const neighbours = [slot - 1, slot + 1].filter(s =>
-                    s >= 0 && s < hand.length && hand[s] &&
-                    // never blunder onto its own red King (unless
-                    // that snap would itself be the defensive one)
-                    !(tp === i && isRedKing(hand[s]) && !(target.rank === "K" && !target.red && othersKnowCard(i, hand[s]))) &&
-                    // a neighbour that is itself a known match is
-                    // not a mistake — the bot would just snap it
-                    !(hand[s].rank === target.rank && knowsCard(p, hand[s]))
-                  );
-                  if (neighbours.length) attemptSlot = neighbours[Math.floor(gameRandom() * neighbours.length)];
+                if (cfg.misrememberChance && gameRandom(botStream(i)) < cfg.misrememberChance) {
+                  const neighbours = botSnapNeighbours(p, i, tp, slot, target);
+                  if (neighbours.length) attemptSlot = neighbours[Math.floor(gameRandom(botStream(i)) * neighbours.length)];
                 }
                 handleSnapAttempt(i, tp, attemptSlot);
               } else if (triesLeft > 1) {
@@ -2860,9 +3023,8 @@
             // No known match = no snap. Bots never pick a random
             // card and hope — if they have forgotten a card
             // entirely (botForget), they simply don't try.
-          }, (cfg.snapDelayMin + gameRandom() * cfg.snapDelayVar) * settings.speed);
+          }, (cfg.snapDelayMin + gameRandom(botStream(i)) * cfg.snapDelayVar) * settings.speed);
       }
-
       function snapWindow(tok) {
         return new Promise(resolve => {
           if (!alive(tok)) { resolve(); return; }
@@ -2871,7 +3033,7 @@
           const prevPhase = G.phase;
           G.phase = "snap";
           localSnapPick = null;
-          G.snap = { failed: new Set(), pendingGive: null, resolve, timer: null, prevPhase };
+          G.snap = { failed: new Set(), pendingGive: null, resolve, timer: null, prevPhase, botPlans: null, closing: false };
           // No snap reminder message: the window opens quietly after a
           // card lands, and players who spot a match can still tap to snap.
           G.prompts = {};
@@ -2945,11 +3107,11 @@
       function knowsCard(p, card) { return !!card && (p.memory.has(card.id) || p.spy.has(card.id)); }
       /* Easy and Moderate bots forget: each card they know has a
          chance of slipping their mind. Hard bots never forget. */
-      function botForget(p) {
+      function botForget(p, idx) {
         const f = diffCfg().forget;
         if (!f) return;
-        for (const id of Array.from(p.memory)) if (gameRandom() < f) p.memory.delete(id);
-        for (const id of Array.from(p.spy)) if (gameRandom() < f) p.spy.delete(id);
+        for (const id of Array.from(p.memory)) if (gameRandom(botStream(idx)) < f) p.memory.delete(id);
+        for (const id of Array.from(p.spy)) if (gameRandom(botStream(idx)) < f) p.spy.delete(id);
       }
       /* Something the whole table saw: a card taken openly from the
          discard pile, or a card turned over by a failed snap. Record
@@ -2988,21 +3150,21 @@
       function othersKnowCard(idx, card) {
         return G.players.some((q, qi) => qi !== idx && (q.memory.has(card.id) || q.spy.has(card.id)));
       }
-      function safeBotDiscardSlot(p, preferred) {
+      function safeBotDiscardSlot(p, preferred, stream) {
         if (preferred >= 0 && p.hand[preferred] && !isRedKing(p.hand[preferred])) return preferred;
         const k = knownCards(p).filter(x => !isRedKing(x.card));
         if (k.length) return k.reduce((a, b) => (b.card.value > a.card.value ? b : a)).slot;
-        return randomSlot(p, c => !isRedKing(c));
+        return randomSlot(p, c => !isRedKing(c), stream);
       }
-      function randomSlot(p, filter) {
+      function randomSlot(p, filter, stream) {
         const idxs = p.hand.map((c, i) => (c && (!filter || filter(c, i)) ? i : -1)).filter(i => i >= 0);
-        return idxs.length ? idxs[Math.floor(gameRandom() * idxs.length)] : -1;
+        return idxs.length ? idxs[Math.floor(gameRandom(stream) * idxs.length)] : -1;
       }
 
       async function botTurn(tok, idx) {
         const p = G.players[idx];
         const cfg = diffCfg();
-        botForget(p); // Easy / Moderate bots may start their turn having forgotten cards
+        botForget(p, idx); // Easy / Moderate bots may start their turn having forgotten cards
         G.phase = "bot";
         announce(p.name + " is thinking…", null);
         render();
@@ -3028,7 +3190,7 @@
           const fewestOther = Math.min.apply(null, G.players.filter((q, qi) => qi !== idx).map(q => q.hand.filter(Boolean).length));
           if (myCount + 2 <= fewestOther) cambioMax += cfg.rogueBonus || 0;
         }
-        if (G.cambioCaller === null && allKnown && sum <= cambioMax && gameRandom() < cfg.cambioChance) {
+        if (G.cambioCaller === null && allKnown && sum <= cambioMax && gameRandom(botStream(idx)) < cfg.cambioChance) {
           callCambio(idx);
           await wait(1050);
           return;
@@ -3068,23 +3230,23 @@
            most of the time but less consistently. */
         const wantLearn = !!(G.turnCounts && G.turnCounts[idx] <= 2) &&
           p.hand.some(c => c && !knowsCard(p, c)) &&
-          gameRandom() < cfg.learnChance;
+          gameRandom(botStream(idx)) < cfg.learnChance;
 
         // Bots will take the top discard when it's clearly good for them —
         // it's public, but a low card is worth the risk of being snapped.
         // Sharper bots take it more readily and for bigger improvements.
         const topDisc = G.discard[G.discard.length - 1];
         const bw = worstKnown(p);
-        const unkSlot = randomSlot(p, card => !knowsCard(p, card));
+        const unkSlot = randomSlot(p, card => !knowsCard(p, card), botStream(idx));
         let takeSlot = -1;
         if (topDisc) {
           if (wantLearn && unkSlot >= 0) takeSlot = unkSlot;
           else if (bw && topDisc.value < bw.card.value) takeSlot = bw.slot;
           else if (unkSlot >= 0 && topDisc.value <= 3) takeSlot = unkSlot;
         }
-        if (takeSlot >= 0) takeSlot = safeBotDiscardSlot(p, takeSlot); // never swap out a red King
+        if (takeSlot >= 0) takeSlot = safeBotDiscardSlot(p, takeSlot, botStream(idx)); // never swap out a red King
         let c;
-        if (topDisc && takeSlot >= 0 && topDisc.value <= cfg.takeMax && gameRandom() < cfg.takeChance) {
+        if (topDisc && takeSlot >= 0 && topDisc.value <= cfg.takeMax && gameRandom(botStream(idx)) < cfg.takeChance) {
           c = G.discard.pop();
           G.drawn = c; G.drawnFrom = "discard";
           announce(p.name + " picks up the " + cardLabel(c) + " from the discard pile — everyone saw it.", null);
@@ -3123,7 +3285,7 @@
         }
 
         const w2 = worstKnown(p);
-        const unknownSlot = randomSlot(p, card => !knowsCard(p, card));
+        const unknownSlot = randomSlot(p, card => !knowsCard(p, card), botStream(idx));
         let swapSlot = -1;
         // Early learning beats the tidy play: swap the drawn card
         // into an unknown slot so the unknown card flips face up
@@ -3134,8 +3296,8 @@
         else if (c.value <= cfg.gambleMax && unknownSlot >= 0) swapSlot = unknownSlot;
         else if (c.value <= 1 && w2) swapSlot = w2.slot;
 
-        if (swapSlot >= 0) swapSlot = safeBotDiscardSlot(p, swapSlot); // never swap out a red King
-        if (isRedKing(c) && swapSlot < 0) swapSlot = safeBotDiscardSlot(p, -1); // a drawn red King is always kept
+        if (swapSlot >= 0) swapSlot = safeBotDiscardSlot(p, swapSlot, botStream(idx)); // never swap out a red King
+        if (isRedKing(c) && swapSlot < 0) swapSlot = safeBotDiscardSlot(p, -1, botStream(idx)); // a drawn red King is always kept
         let discarded = null;
         if (swapSlot >= 0) {
           discarded = doSwap(idx, swapSlot);
@@ -3253,8 +3415,8 @@
              and because Easy forgets, a card it saw earlier may
              be unknown to it again and get looked at once more. */
           const ownFirstChance = hard ? 1 : moderate ? 0.85 : 0.7;
-          const ownUnknown = randomSlot(p, c => !knowsCard(p, c));
-          if (ownUnknown >= 0 && gameRandom() < ownFirstChance) {
+          const ownUnknown = randomSlot(p, c => !knowsCard(p, c), botStream(idx));
+          if (ownUnknown >= 0 && gameRandom(botStream(idx)) < ownFirstChance) {
             p.memory.add(p.hand[ownUnknown].id);
             setFx("look", { p: idx, slot: ownUnknown }, null, 2400);
             announce(p.name + " uses the Queen to look at one of their own cards.", null);
@@ -3266,7 +3428,7 @@
             // elsewhere, as before.
             const order = hard && threatIdx >= 0 ? [threatIdx].concat(others.filter(o => o !== threatIdx)) : others;
             for (const oi of order) {
-              const s = randomSlot(G.players[oi], c => !knowsCard(p, c));
+              const s = randomSlot(G.players[oi], c => !knowsCard(p, c), botStream(idx));
               if (s >= 0) {
                 p.spy.add(G.players[oi].hand[s].id);
                 setFx("look", { p: oi, slot: s }, null, 2400);
@@ -3279,7 +3441,7 @@
             // It meant to look elsewhere but everything elsewhere
             // is already known (or it hesitated) — fall back to
             // its own unknown card, if it still has one.
-            const s = randomSlot(p, c => !knowsCard(p, c));
+            const s = randomSlot(p, c => !knowsCard(p, c), botStream(idx));
             if (s >= 0) {
               p.memory.add(p.hand[s].id);
               setFx("look", { p: idx, slot: s }, null, 2400);
@@ -3292,7 +3454,7 @@
             // bot: Easy / Moderate may re-check one of their own
             // cards anyway. Hard never does — with nothing unseen
             // left, it simply doesn't spend the look.
-            const s = randomSlot(p, () => true);
+            const s = randomSlot(p, () => true, botStream(idx));
             if (s >= 0) {
               p.memory.add(p.hand[s].id);
               setFx("look", { p: idx, slot: s }, null, 2400);
@@ -3303,7 +3465,7 @@
           if (looked) { render(); await wait(1150); if (!alive(tok)) return; }
         } else if (pw === "jack") {
           const worst = worstKnown(p);
-          const mySlot = worst ? worst.slot : randomSlot(p, () => true);
+          const mySlot = worst ? worst.slot : randomSlot(p, () => true, botStream(idx));
           if (others.length) {
             // Sharper bots swap their worst card for a specific low
             // card they remember seeing in an opponent's hand. Easy
@@ -3313,8 +3475,8 @@
             // does it and checks the threat player first.
             let low = null;
             if (hard) low = knownLowTargetFrom(threatIdx, 2) || knownLowTarget(2);
-            else if (moderate) low = gameRandom() < 0.75 ? knownLowTarget(2) : null;
-            else low = gameRandom() < 0.6 ? knownLowTarget(1) : null;
+            else if (moderate) low = gameRandom(botStream(idx)) < 0.75 ? knownLowTarget(2) : null;
+            else low = gameRandom(botStream(idx)) < 0.6 ? knownLowTarget(1) : null;
             const beneficialOwn = !!(low && worst && low.card.value < worst.card.value);
             /* The swap does NOT have to involve this bot's own
                cards: a known opponent-versus-opponent swap (one
@@ -3341,15 +3503,15 @@
               // the threat anyway, so the player with the fewest
               // cards is left holding it. (3+ players: the swap is
               // mandatory, so a swap always happens.)
-              const ts = randomSlot(G.players[threatIdx], () => true);
+              const ts = randomSlot(G.players[threatIdx], () => true, botStream(idx));
               if (ts >= 0) {
                 swapTwoCards(idx, mySlot, threatIdx, ts);
                 setFx("swap", { p: idx, slot: mySlot }, { p: threatIdx, slot: ts }, 1600);
                 announce(p.name + " uses the Jack to swap one of their cards with one of " + G.players[threatIdx].name + "'s.", null);
               }
             } else if (mySlot >= 0) {
-              const oi = others[Math.floor(gameRandom() * others.length)];
-              const ts = randomSlot(G.players[oi], () => true);
+              const oi = others[Math.floor(gameRandom(botStream(idx)) * others.length)];
+              const ts = randomSlot(G.players[oi], () => true, botStream(idx));
               if (ts >= 0) {
                 swapTwoCards(idx, mySlot, oi, ts);
                 setFx("swap", { p: idx, slot: mySlot }, { p: oi, slot: ts }, 1600);
@@ -3363,13 +3525,13 @@
             // than wasting the look on one they already know — that
             // was the old Moderate behaviour, and Easy matches it.
             // Hard looks at the threat player (fewest cards) first.
-            let oi = others[Math.floor(gameRandom() * others.length)];
+            let oi = others[Math.floor(gameRandom(botStream(idx)) * others.length)];
             let ts = -1;
             const lookOrder = hard && threatIdx >= 0 ? [threatIdx].concat(others.filter(o => o !== threatIdx)) : others;
-            for (const cand of lookOrder) { const s = randomSlot(G.players[cand], c => !knowsCard(p, c)); if (s >= 0) { oi = cand; ts = s; break; } }
-            if (ts < 0) ts = randomSlot(G.players[oi], () => true);
+            for (const cand of lookOrder) { const s = randomSlot(G.players[cand], c => !knowsCard(p, c), botStream(idx)); if (s >= 0) { oi = cand; ts = s; break; } }
+            if (ts < 0) ts = randomSlot(G.players[oi], () => true, botStream(idx));
             const worst = worstKnown(p);
-            const kingFallbackSlot = worst ? worst.slot : randomSlot(p, () => true);
+            const kingFallbackSlot = worst ? worst.slot : randomSlot(p, () => true, botStream(idx));
             if (ts >= 0) {
               const theirs = G.players[oi].hand[ts];
               p.spy.add(theirs.id);
@@ -3405,7 +3567,7 @@
                 } else if (threatIdx >= 0) {
                   // Nothing worth stealing: burden the threat with
                   // this bot's worst card instead.
-                  const ts2 = randomSlot(G.players[threatIdx], () => true);
+                  const ts2 = randomSlot(G.players[threatIdx], () => true, botStream(idx));
                   if (ts2 >= 0) {
                     swapTwoCards(idx, worst.slot, threatIdx, ts2);
                     setFx("swap", { p: idx, slot: worst.slot }, { p: threatIdx, slot: ts2 }, 1600);
@@ -3420,23 +3582,23 @@
                   swapTwoCards(idx, worst.slot, low.p, low.slot);
                   setFx("swap", { p: idx, slot: worst.slot }, { p: low.p, slot: low.slot }, 1600);
                   announce(p.name + " uses the King to swap one of their cards with one of " + G.players[low.p].name + "'s.", null);
-                } else if (gameRandom() < (headsUp ? 0.5 : 1)) {
+                } else if (gameRandom(botStream(idx)) < (headsUp ? 0.5 : 1)) {
                   // 3+ players: always swaps after the look.
                   // One-versus-one: a coin-flip gamble — it may
                   // choose not to swap at all.
-                  const oi2 = others[Math.floor(gameRandom() * others.length)];
-                  const ts2 = randomSlot(G.players[oi2], () => true);
+                  const oi2 = others[Math.floor(gameRandom(botStream(idx)) * others.length)];
+                  const ts2 = randomSlot(G.players[oi2], () => true, botStream(idx));
                   if (ts2 >= 0) {
                     swapTwoCards(idx, worst.slot, oi2, ts2);
                     setFx("swap", { p: idx, slot: worst.slot }, { p: oi2, slot: ts2 }, 1600);
                     announce(p.name + " uses the King to swap one of their cards with one of " + G.players[oi2].name + "'s.", null);
                   }
                 }
-              } else if (worst && gameRandom() < (headsUp ? 0.5 : 1)) {
+              } else if (worst && gameRandom(botStream(idx)) < (headsUp ? 0.5 : 1)) {
                 // Same rule for Easy: always swaps after the look
                 // at 3+ tables, optional gamble in one-versus-one.
-                const oi2 = others[Math.floor(gameRandom() * others.length)];
-                const ts2 = randomSlot(G.players[oi2], () => true);
+                const oi2 = others[Math.floor(gameRandom(botStream(idx)) * others.length)];
+                const ts2 = randomSlot(G.players[oi2], () => true, botStream(idx));
                 if (ts2 >= 0) {
                   swapTwoCards(idx, worst.slot, oi2, ts2);
                   setFx("swap", { p: idx, slot: worst.slot }, { p: oi2, slot: ts2 }, 1600);
@@ -3449,8 +3611,8 @@
                    its fallback card against a random opponent. In
                    one-versus-one this branch never runs: skipping
                    the swap is allowed there. */
-                const oi2 = others[Math.floor(gameRandom() * others.length)];
-                const ts2 = randomSlot(G.players[oi2], () => true);
+                const oi2 = others[Math.floor(gameRandom(botStream(idx)) * others.length)];
+                const ts2 = randomSlot(G.players[oi2], () => true, botStream(idx));
                 if (ts2 >= 0) {
                   swapTwoCards(idx, kingFallbackSlot, oi2, ts2);
                   setFx("swap", { p: idx, slot: kingFallbackSlot }, { p: oi2, slot: ts2 }, 1600);
