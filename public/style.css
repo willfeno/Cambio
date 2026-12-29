@@ -900,6 +900,13 @@
         font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase;
       }
       .ad-slot .ad-note { font-size: 12.5px; }
+      /* Ads are NOT approved yet (29 Dec 2026): every placeholder
+         slot and the post-game interstitial are hidden so the site
+         does not look unfinished. The structure and code stay in
+         place. To re-enable after AdSense approval and ad-unit
+         insertion, delete this rule and set adsEnabled = true in
+         client.js. */
+      .ad-slot, .interstitial-overlay { display: none !important; }
       /* Homepage banner — in the flow below the menu. */
       .ad-slot-home { max-width: 728px; min-height: 110px; margin: 26px auto 0; }
       /* Between games — inside the scoreboard, shown only when a

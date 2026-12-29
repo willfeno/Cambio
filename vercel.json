@@ -1,1 +1,19 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","cleanUrls":true,"rewrites":[{"destination":"/$1","source":"/(.*)"}]}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "cambiogame.org" }],
+      "destination": "https://www.cambiogame.co.uk/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.cambiogame.org" }],
+      "destination": "https://www.cambiogame.co.uk/:path*",
+      "permanent": true
+    }
+  ],
+  "rewrites": [{ "destination": "/$1", "source": "/(.*)" }]
+}

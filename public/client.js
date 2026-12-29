@@ -2488,6 +2488,11 @@
          The slot is display/picture format only — no video ads —
          and Skip unlocks after a 2-second countdown
          ("Skip in 2", then "Skip in 1", then "Skip"). */
+      /* Ads are not approved yet: keep the interstitial switched
+         off entirely (the slots are also hidden in style.css).
+         Set this to true only after AdSense approval, once a real
+         display ad unit is in the slot. */
+      var adsEnabled = false;
       var interstitialTimer = null;
       var interstitialCountdownTimer = null;
       var interstitialShownKey = null;
@@ -2501,6 +2506,7 @@
         closeInterstitialAd();
       }
       function showInterstitialAd() {
+        if (!adsEnabled) return;
         var overlay = document.getElementById("interstitial-overlay");
         var skipBtn = document.getElementById("interstitial-skip");
         if (!overlay || !skipBtn) return;
@@ -2526,6 +2532,7 @@
         }, 1000);
       }
       function scheduleInterstitialAd(data) {
+        if (!adsEnabled) return;
         if (!data) return;
         if (window.__cambioAdsConsent !== true) return;
         var key = [data.round, (data.scores || []).join(","), (data.roundWins || []).join(","), (data.players || []).map(function (p) { return p.name; }).join("|")].join("::");
