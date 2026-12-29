@@ -335,7 +335,9 @@
          DAILY CAMBIO
          One solo game a day against 3 Moderate computer players.
          Everything about the day is derived deterministically from
-         the UTC date string, so every player gets the same deal,
+         the UK date (Europe/London — the Daily resets at
+         midnight UK time, British Summer Time included), so
+         every player gets the same deal,
          the same draw-pile order, the same three named bots
          (picked from the 40-name pool by the date, so each day
          is against different named bots), the same bot hands
@@ -382,7 +384,11 @@
              card is ever duplicated and nothing beyond the two
              known cards is given away.
          Daily #1 is 29 December 2026 (the launch date);
-         the number counts up one per UTC day from there.
+         the number counts up one per UK day from there.
+         Once played, the gold Daily button (and the result
+         screen) show a live countdown to the next Daily at
+         midnight UK time, and the new day rolls over without
+         a reload.
          One scored attempt per day: once finished, the Daily
          screen shows the result instead of a fresh game (a clearly
          labelled practice replay is offered and never counts).
@@ -1218,15 +1224,64 @@
         try { window.localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(dailyState)); } catch (e) { /* storage unavailable: kept for this visit */ }
       }
 
+      /* The Daily day is the UK calendar day: it resets at
+         midnight Europe/London time, DST included. The date
+         key (YYYY-MM-DD) is the UK date, so the seed, number
+         and stored results all follow UK days. Results stored
+         under a date key before this change (e.g. 2026-12-29,
+         Daily #1) read back as that same UK day — nothing is
+         reset or lost. */
+      const DAILY_TIME_ZONE = "Europe/London";
+      const dailyUKPartsFmt = new Intl.DateTimeFormat("en-GB", {
+        timeZone: DAILY_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      });
+      function dailyUKParts(date) {
+        const out = {};
+        dailyUKPartsFmt.formatToParts(date).forEach(part => { out[part.type] = Number(part.value); });
+        return out; // {year, month, day, hour, minute, second} in UK time
+      }
       function dailyDateKey(now) {
-        const d = now || new Date();
-        const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-        const day = String(d.getUTCDate()).padStart(2, "0");
-        return d.getUTCFullYear() + "-" + m + "-" + day;
+        const p = dailyUKParts(now || new Date());
+        return p.year + "-" + String(p.month).padStart(2, "0") + "-" + String(p.day).padStart(2, "0");
       }
       function dailyKeyToUTC(key) {
         const p = key.split("-").map(Number);
         return Date.UTC(p[0], p[1] - 1, p[2]);
+      }
+      function dailyKeyAddDays(key, delta) {
+        const d = new Date(dailyKeyToUTC(key) + delta * 86400000);
+        return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") +
+          "-" + String(d.getUTCDate()).padStart(2, "0");
+      }
+      /* The UTC instant of midnight UK time at the start of the
+         given UK date key. Iterating the Intl-derived offset
+         keeps this right across GMT/BST transitions, when a
+         UK day is 23 or 25 hours long. */
+      function dailyUKMidnightUTC(key) {
+        const p = key.split("-").map(Number);
+        const wall = Date.UTC(p[0], p[1] - 1, p[2]);
+        let guess = wall;
+        for (let i = 0; i < 3; i++) {
+          const uk = dailyUKParts(new Date(guess));
+          const ukAsUTC = Date.UTC(uk.year, uk.month - 1, uk.day, uk.hour, uk.minute, uk.second);
+          const corrected = wall - (ukAsUTC - guess);
+          if (corrected === guess) break;
+          guess = corrected;
+        }
+        return guess;
+      }
+      function msUntilNextDaily(now) {
+        const at = now || new Date();
+        return dailyUKMidnightUTC(dailyKeyAddDays(dailyDateKey(at), 1)) - at.getTime();
+      }
+      function formatDailyCountdown(ms) {
+        const total = Math.max(0, Math.ceil(ms / 1000));
+        const h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), sec = total % 60;
+        return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+      }
+      function dailyCountdownText(info) {
+        return "Daily #" + (info.number + 1) + " available in " + formatDailyCountdown(msUntilNextDaily());
       }
       /* FNV-1a hash of a string to an unsigned 32-bit seed. */
       function hashSeed(str) {
@@ -1280,7 +1335,7 @@
         let trio = null, neighbour = null;
         const step = days >= 0 ? 1 : -1;
         for (let d = 0; step > 0 ? d <= days : d >= days; d += step) {
-          const key = dailyDateKey(new Date(DAILY_EPOCH_UTC + d * 86400000));
+          const key = dailyKeyAddDays("2026-12-29", d);
           const shuffled = dailyBotShuffle(key);
           trio = shuffled.slice(0, 3);
           if (neighbour && sameTrio(trio, neighbour)) trio = [trio[0], trio[1], shuffled[3]];
@@ -1360,20 +1415,40 @@
       function formatDailyDate(dateKey, style) {
         return new Date(dailyKeyToUTC(dateKey)).toLocaleDateString("en-GB", Object.assign({ timeZone: "UTC" }, style));
       }
+      let dailyShownDateKey = dailyDateKey();
       function updateDailyButton() {
         const info = dailyInfoFor(dailyDateKey());
+        dailyShownDateKey = info.dateKey;
         const result = dailyState.results[info.dateKey];
         const sub = $("#daily-btn-sub");
         if (!sub) return;
+        /* Before playing: no countdown. Once played, the button
+           counts down live to the next Daily at midnight UK. */
         sub.textContent = result
-          ? "Daily #" + info.number + " played — " + (result.won ? "won" : "lost") + " with " + result.score + " · tap for your result"
+          ? dailyCountdownText(info)
           : "Daily #" + info.number + " · " + formatDailyDate(info.dateKey, { day: "numeric", month: "short" }) + " — same deal for everyone";
+        const cd = $("#daily-countdown");
+        if (cd) cd.textContent = result ? dailyCountdownText(info) + " (midnight UK time)." : "";
+      }
+      /* Tick the countdown every second; at midnight UK the new
+         Daily rolls over without a reload (an in-progress game
+         is never interrupted — only the button/Daily screen
+         refresh). */
+      function tickDailyCountdown() {
+        if (dailyDateKey() !== dailyShownDateKey) {
+          updateDailyButton();
+          const view = $("#view-daily");
+          if (view && view.classList.contains("active")) renderDailyScreen();
+          return;
+        }
+        const info = dailyInfoFor(dailyShownDateKey);
+        if (dailyState.results[info.dateKey]) updateDailyButton();
       }
       function renderDailyScreen() {
         const info = dailyInfoFor(dailyDateKey());
         const result = dailyState.results[info.dateKey] || null;
         $("#daily-title").textContent = "Daily Cambio #" + info.number;
-        $("#daily-date").textContent = formatDailyDate(info.dateKey, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " (UTC)";
+        $("#daily-date").textContent = formatDailyDate(info.dateKey, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " (UK time)";
         $("#daily-turn-order").textContent = dailyTurnOrderText(info);
         $("#daily-fact-num").textContent = info.fact.year || info.fact.n;
         $("#daily-fact-text").textContent = info.fact.fact;
@@ -1395,7 +1470,7 @@
               ? " Your two known bottom cards were " + result.startingLabels[0] + " and " + result.startingLabels[1] +
                 ", matching " + dailyFactMatchText(info.fact) + " in order."
               : "") +
-            " Come back tomorrow for Daily #" + (info.number + 1) + ".";
+            "";
           $("#daily-share").value = dailyShareText(result);
         }
         $("#daily-stats").textContent = dailyState.history.length
@@ -1458,7 +1533,7 @@
         };
         dailyState.results[result.dateKey] = result;
         dailyState.history.push(result);
-        const yesterday = dailyDateKey(new Date(dailyKeyToUTC(result.dateKey) - 86400000));
+        const yesterday = dailyKeyAddDays(result.dateKey, -1);
         dailyState.streak = dailyState.lastDateKey === yesterday ? dailyState.streak + 1 : 1;
         dailyState.lastDateKey = result.dateKey;
         dailyState.best = dailyState.best === null ? result.score : Math.min(dailyState.best, result.score);
@@ -1484,6 +1559,7 @@
         }
       });
       updateDailyButton();
+      setInterval(tickDailyCountdown, 1000);
 
       /* ============================================================
          CARDS
