@@ -1434,7 +1434,22 @@
          Daily rolls over without a reload (an in-progress game
          is never interrupted — only the button/Daily screen
          refresh). */
+      /* The countdown inside the Daily end-of-game modal ticks
+         with the rest; once midnight UK time has passed since
+         that game was played, the next Daily is simply available. */
+      function updateScoreDailyCountdown() {
+        const box = $("#score-daily");
+        if (!box || box.hidden) return;
+        const el = $("#score-daily-countdown");
+        if (!el) return;
+        const key = dailyDateKey();
+        const text = box.dataset.dateKey === key
+          ? dailyCountdownText(dailyInfoFor(key))
+          : "Daily #" + (Number(box.dataset.number || 0) + 1) + " available now";
+        if (el.textContent !== text) el.textContent = text;
+      }
       function tickDailyCountdown() {
+        updateScoreDailyCountdown();
         if (dailyDateKey() !== dailyShownDateKey) {
           updateDailyButton();
           const view = $("#view-daily");
@@ -1544,9 +1559,11 @@
       $("#btn-daily").addEventListener("click", () => { renderDailyScreen(); show("daily"); });
       $("#daily-play").addEventListener("click", () => startDaily(false));
       $("#daily-replay").addEventListener("click", () => startDaily(true));
-      $("#daily-copy").addEventListener("click", async () => {
-        const input = $("#daily-share");
-        const msg = $("#daily-copy-msg");
+      /* One copy path for both Copy result buttons (Daily screen
+         and the end-of-game modal): the share preview's text —
+         result line plus https://www.cambiogame.co.uk/ — is
+         exactly what lands on the clipboard. */
+      async function copyDailyShare(input, msg) {
         try {
           await navigator.clipboard.writeText(input.value);
           msg.textContent = "Copied — paste it anywhere to share your result.";
@@ -1557,7 +1574,8 @@
           msg.textContent = ok ? "Copied — paste it anywhere to share your result."
                                : "Copy didn't work here — the result above is selected, so copy it manually.";
         }
-      });
+      }
+      $("#daily-copy").addEventListener("click", () => copyDailyShare($("#daily-share"), $("#daily-copy-msg")));
       updateDailyButton();
       setInterval(tickDailyCountdown, 1000);
 
@@ -4070,19 +4088,64 @@
           tr.appendChild(td0); tr.appendChild(td1); tr.appendChild(td3); tr.appendChild(td4);
           body.appendChild(tr);
         });
-        $("#score-next").textContent = daily ? "Daily result" : "Next round";
+        /* Daily: the result is shown straight away in this modal
+           (title, fact and score table above, share preview,
+           streak and countdown below them) and the two buttons
+           are Copy result and Main menu, side by side — there is
+           no intermediate "Daily result" step any more. A
+           practice replay copies the scored result recorded
+           earlier, never the replay's own score. Normal rounds
+           keep Next round / Back to menu exactly as before. */
+        $("#score-modal").classList.toggle("daily-end", !!daily);
+        $("#score-btns").classList.toggle("daily-end", !!daily);
+        const dailyBox = $("#score-daily");
+        dailyBox.hidden = !daily;
+        $("#score-daily-replay").hidden = !daily;
+        $("#score-home").textContent = daily ? "Main menu" : "Back to menu";
+        $("#score-next").textContent = daily ? "Copy result" : "Next round";
+        if (daily) {
+          const result = dailyState.results[daily.dateKey] || {
+            number: daily.number, won: data.winners.indexOf(0) >= 0,
+            score: data.scores[0], turns: (data.turnCounts && data.turnCounts[0]) || 0
+          };
+          $("#score-daily-label").textContent = daily.replay
+            ? "Your scored result to share"
+            : "Your result to share";
+          $("#score-daily-share").value = dailyShareText(result);
+          $("#score-daily-copy-msg").textContent = "";
+          dailyBox.dataset.dateKey = daily.dateKey;
+          dailyBox.dataset.number = String(daily.number);
+          $("#score-daily-streak").textContent = dailyState.history.length
+            ? "Day streak: " + dailyState.streak + " · "
+            : "";
+          updateScoreDailyCountdown();
+        }
         $("#score-btns").style.display = canControl ? "" : "none";
         $("#score-wait").hidden = !!canControl;
         setTimeout(() => $("#score-overlay").classList.add("open"), 700);
         scheduleInterstitialAd(data);
       }
       $("#score-next").addEventListener("click", () => {
+        /* Daily: this button is Copy result — copying leaves the
+           result on screen, it does not close the modal. */
+        if (G && G.daily) { copyDailyShare($("#score-daily-share"), $("#score-daily-copy-msg")); return; }
         $("#score-overlay").classList.remove("open");
         if (!G) return;
-        if (G.daily) { endSession(); renderDailyScreen(); show("daily"); return; }
         newRound(session);
       });
       $("#score-home").addEventListener("click", () => { endSession(); updateDailyButton(); show("home"); });
+      /* Practice replay from the Daily end-of-game modal: a small
+         text link under the two main buttons. If midnight UK
+         time has passed since this game, the new Daily has not
+         been played yet, so go to its screen instead of
+         replaying it for practice first. */
+      $("#score-daily-replay").addEventListener("click", () => {
+        if (!G || !G.daily) return;
+        if (G.daily.dateKey !== dailyDateKey()) {
+          endSession(); renderDailyScreen(); show("daily"); return;
+        }
+        startDaily(true);
+      });
 
       /* ---------- Winner fireworks around the scoreboard ----------
          When the final scoreboard pops up, bursts go off around

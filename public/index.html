@@ -510,20 +510,29 @@
     <!-- ================= SCORE MODAL ================= -->
     <div class="overlay" id="score-overlay">
       <canvas id="fireworks-canvas" aria-hidden="true"></canvas>
-      <div class="modal">
+      <div class="modal" id="score-modal">
         <h2 id="score-title">Round over</h2>
         <p id="score-sub" style="color:var(--ink-soft);margin:4px 0 0"></p>
-        <table class="score-table">
+        <table class="score-table" id="score-table">
           <thead><tr><th>Pos</th><th>Player</th><th class="num">This round</th><th class="num">Rounds won</th></tr></thead>
           <tbody id="score-body"></tbody>
         </table>
+        <!-- Daily only: the shareable result, streak and countdown
+             shown straight away when the game ends, above the
+             Copy result / Main menu buttons. -->
+        <div class="score-daily" id="score-daily" hidden>
+          <p class="score-daily-label" id="score-daily-label">Your result to share</p>
+          <textarea id="score-daily-share" rows="3" readonly aria-label="Your shareable daily result"></textarea>
+          <p class="score-daily-meta"><span id="score-daily-streak"></span><span id="score-daily-countdown"></span></p>
+          <p class="ok" id="score-daily-copy-msg" aria-live="polite"></p>
+        </div>
         <!-- AdSense placeholder — between games. This slot only
              appears on the scoreboard after a round has ended,
              never over the table while a game is being played.
              After approval (and only after cookie consent), replace
              this placeholder with the AdSense ad unit code for this
              position. -->
-        <div class="ad-slot ad-slot-between" data-ad-slot="between-games" role="complementary" aria-label="Advertisement">
+        <div class="ad-slot ad-slot-between" id="score-ad" data-ad-slot="between-games" role="complementary" aria-label="Advertisement">
           <span class="ad-label">Advertisement</span>
           <span class="ad-note">Ad space — ads will appear here once approved</span>
         </div>
@@ -531,6 +540,7 @@
           <button class="btn" id="score-home">Back to menu</button>
           <button class="btn gold" id="score-next">Next round</button>
         </div>
+        <button class="score-daily-replay" id="score-daily-replay" type="button" hidden>Replay for practice (won't count)</button>
         <p id="score-wait" class="ok" hidden>Waiting for the host to start the next round…</p>
       </div>
     </div>

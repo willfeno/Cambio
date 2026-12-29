@@ -907,6 +907,47 @@
       .score-table td.num, .score-table th.num { text-align: right; }
       .score-table tr.winner td { font-weight: 700; color: var(--accent-ink); }
       .mini-cards { font-size: 13px; color: var(--ink-soft); }
+      /* Daily end-of-game: the result is shown straight away in
+         this modal — score table above, share preview, streak and
+         countdown here — with exactly two buttons side by side
+         underneath (Copy result, then Main menu), no intermediate
+         "Daily result" step. The between-games ad slot moves
+         below those buttons (flex order) so both buttons are in
+         view on a phone without scrolling; the practice replay
+         stays as a small text link under them. Non-Daily rounds
+         keep the original layout and buttons untouched. */
+      #score-modal.daily-end { display: flex; flex-direction: column; padding: 20px; }
+      #score-modal.daily-end #score-title { order: 1; }
+      #score-modal.daily-end #score-sub { order: 2; }
+      #score-modal.daily-end #score-table { order: 3; }
+      #score-modal.daily-end #score-daily { order: 4; }
+      #score-modal.daily-end #score-btns { order: 5; }
+      #score-modal.daily-end #score-daily-replay { order: 6; }
+      #score-modal.daily-end #score-wait { order: 7; }
+      #score-modal.daily-end #score-ad { order: 8; }
+      .score-daily { margin-top: 14px; }
+      .score-daily-label { font-weight: 700; font-size: 14px; margin: 0 0 6px; }
+      .score-daily textarea {
+        width: 100%; font: inherit; font-weight: 700; resize: none;
+        padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+        background: var(--bg); color: var(--ink); line-height: 1.45;
+      }
+      .score-daily-meta { font-weight: 700; font-size: 14.5px; margin: 8px 0 0; }
+      #score-daily-countdown { font-variant-numeric: tabular-nums; color: var(--accent-ink); }
+      #score-daily-copy-msg { margin-top: 2px; }
+      #score-btns.daily-end { flex-wrap: nowrap; margin-top: 14px; }
+      #score-btns.daily-end .btn { flex: 1 1 0; min-width: 0; }
+      #score-btns.daily-end #score-next { order: -1; }
+      .score-daily-replay {
+        align-self: center; background: none; border: none;
+        color: var(--accent-ink); font-weight: 700; font-size: 14.5px;
+        padding: 6px 8px; min-height: 44px; margin-top: 2px;
+      }
+      @media (max-width: 520px) {
+        #score-modal.daily-end { padding: 18px; }
+        #score-modal.daily-end .score-table th,
+        #score-modal.daily-end .score-table td { padding: 6px; }
+      }
 
       /* ---------- Footer, About & Privacy (AdSense readiness) ---------- */
       .site-footer {
