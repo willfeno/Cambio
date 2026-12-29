@@ -4,16 +4,15 @@
   "redirects": [
     {
       "source": "/:path*",
-      "has": [{ "type": "host", "value": "cambiogame.org" }],
+      "has": [{ "type": "host", "value": "cambiogame\\.org" }],
       "destination": "https://www.cambiogame.co.uk/:path*",
-      "permanent": true
+      "statusCode": 301
     },
     {
       "source": "/:path*",
-      "has": [{ "type": "host", "value": "www.cambiogame.org" }],
+      "has": [{ "type": "host", "value": "www\\.cambiogame\\.org" }],
       "destination": "https://www.cambiogame.co.uk/:path*",
-      "permanent": true
+      "statusCode": 301
     }
-  ],
-  "rewrites": [{ "destination": "/$1", "source": "/(.*)" }]
+  ]
 }
