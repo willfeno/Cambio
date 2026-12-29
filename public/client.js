@@ -332,6 +332,1153 @@
       });
 
       /* ============================================================
+         DAILY CAMBIO
+         One solo game a day against 3 Moderate computer players.
+         Everything about the day is derived deterministically from
+         the UTC date string, so every player gets the same deal,
+         the same draw-pile order, the same three named bots
+         (picked from the 40-name pool by the date, so each day
+         is against different named bots), the same bot hands
+         and bot decisions, and the same card pack / felt
+         colours that day:
+           - the game RNG (gameRandom, below) is seeded from the
+             date and used for every shuffle and every
+             computer-player random choice in the daily game;
+           - there is NO wheel spin in the Daily: the turn order
+             is predefined for the day, derived deterministically
+             from the date seed (dailyTurnOrder below), stated on
+             the intro screen, and play goes straight from Play
+             into dealing and the peek;
+           - the card pack and felt are picked from the existing
+             ten packs / ten felts by hashing the date;
+           - a fun fact is picked for the day from the 500
+             facts below — five different facts for every
+             ordered two-digit combination 00–99, cycled
+             through in a fixed permutation so no fact repeats
+             until all 500 have been used (500 days). Each fact
+             is either a global fact with a TWO-digit number,
+             or a fact from a YEAR
+             whose last two digits do the same job (e.g. cards
+             worth 8 and 7 for a fact from 1987) — and only the
+             player's two KNOWN cards carry it: the BOTTOM two
+             cards of their 2x2 hand — the ones they peek at the
+             start — are worth the two digits in order
+             (bottom-left the first digit, bottom-right the
+             second; e.g. 42 deals a card worth 4 bottom-left
+             and a card worth 2 bottom-right; 0 is a Joker,
+             1 is an Ace, 2–9 that number card, and face cards
+             are ignored — they never serve as a known bottom
+             card). The
+             top two cards are dealt as normal from the same
+             seeded 54-card deck, stay unknown, and are never
+             described or revealed before or during play, so no
+             card is ever duplicated and nothing beyond the two
+             known cards is given away.
+         Daily #1 is 29 December 2026 (the launch date);
+         the number counts up one per UTC day from there.
+         One scored attempt per day: once finished, the Daily
+         screen shows the result instead of a fresh game (a clearly
+         labelled practice replay is offered and never counts).
+         Streak, best score and history are kept on this device
+         only (localStorage on the live site) — no account, and
+         nothing is sent to a server.
+         ============================================================ */
+      const DAILY_EPOCH_UTC = Date.UTC(2026, 11, 29); // 29 Dec 2026 = Daily #1
+      /* Fun facts for the Daily: FIVE different facts for
+         every ordered two-digit combination from 00 to 99 —
+         500 facts in all, grouped below by combination in
+         DAILY_FACT_TABLE (five entries under each key, and
+         no fact text repeated anywhere). The two digits are
+         the values of the player's two KNOWN (bottom) cards,
+         in order, with this mapping and no other:
+           0 = a Joker (worth 0), 1 = an Ace (worth 1),
+           2–9 = that number card.
+         Face cards are ignored for the fact digits: a Jack,
+         Queen or King (all worth 10, as is a 10 card) never
+         serves as a known bottom card in the Daily — the deal
+         below picks the bottom two by rank (JOKER / A / 2–9)
+         so a face card cannot slip in by value. Every
+         combination is dealable from one 54-card deck,
+         including 00 (the deck's exactly two Jokers) and
+         repeated digits such as 11 (two of the four Aces).
+         Each entry is [year, fact] for a year fact — the
+         full year stated on the intro screen, the bottom
+         two known cards worth its LAST TWO digits (8 and 7
+         for 1987; 0 and 4, Joker then 4, for 2004) — or
+         [null, fact] for a global fact tied to the two-digit
+         number itself. The mix runs across any topic —
+         history, science, animals, sport, food, inventions,
+         geography, the human body, the arts — favouring
+         surprising, niche facts over obvious textbook ones,
+         but every fact accurate and verifiable, no urban
+         myths, and no near-duplicates within a combination. */
+      const DAILY_FACT_TABLE = {
+        "00": [
+          [2000, "In 2000, the first crew arrived to live aboard the International Space Station."],
+          [1900, "In 1900, the Paris Métro opened for the World's Fair and Olympic Games."],
+          [1800, "In 1800, Alessandro Volta invented the electric battery, the voltaic pile."],
+          [1700, "In 1700, the Great Northern War began in northern Europe."],
+          [1600, "In 1600, the Battle of Sekigahara decided who would rule Japan."]
+        ],
+        "01": [
+          [2001, "In 2001, Wikipedia was launched."],
+          [1901, "In 1901, Marconi received the first transatlantic radio signal, in Newfoundland."],
+          [1801, "In 1801, Ceres — the first asteroid found, now classed a dwarf planet — was discovered."],
+          [1701, "In 1701, Yale University was founded in Connecticut as the Collegiate School."],
+          [1601, "In 1601, the English East India Company's first voyage set sail for Asia."]
+        ],
+        "02": [
+          [1902, "In 1902, Willis Carrier designed the first modern air-conditioning system."],
+          [2002, "In 2002, euro notes and coins entered circulation across 12 European countries."],
+          [1802, "In 1802, Britain and France signed the Peace of Amiens, briefly ending their war."],
+          [1702, "In 1702, the Daily Courant became England's first daily newspaper."],
+          [1602, "In 1602, the Dutch East India Company was founded."]
+        ],
+        "03": [
+          [1903, "In 1903, the Wright brothers made the first powered aeroplane flight."],
+          [2003, "In 2003, the Human Genome Project was declared complete."],
+          [1803, "In 1803, the United States bought the Louisiana Territory from France, doubling its size."],
+          [1703, "In 1703, Peter the Great founded the city of St Petersburg."],
+          [1603, "In 1603, Queen Elizabeth I died and James VI of Scotland also became James I of England."]
+        ],
+        "04": [
+          [2004, "In 2004, SpaceShipOne made the first privately funded human spaceflight."],
+          [1904, "In 1904, New York City's first underground railway line opened."],
+          [1804, "In 1804, Napoleon Bonaparte was crowned Emperor of the French."],
+          [1704, "In 1704, the Duke of Marlborough won the Battle of Blenheim."],
+          [1604, "In 1604, astronomers watched a new supernova blaze in the constellation Ophiuchus."]
+        ],
+        "05": [
+          [1905, "In 1905, Albert Einstein published his theory of special relativity."],
+          [2005, "In 2005, YouTube was founded."],
+          [1805, "In 1805, Nelson's fleet defeated the French and Spanish at Trafalgar, where Nelson was killed."],
+          [1705, "In 1705, Edmond Halley predicted that the comet now bearing his name would return in 1758."],
+          [1605, "In 1605, the Gunpowder Plot to blow up Parliament was foiled in London."]
+        ],
+        "06": [
+          [1906, "In 1906, SOS was adopted as the international distress signal."],
+          [2006, "In 2006, Pluto was reclassified from a planet to a dwarf planet."],
+          [1806, "In 1806, the Holy Roman Empire was dissolved after nearly a thousand years."],
+          [1706, "In 1706, Benjamin Franklin was born in Boston."],
+          [1606, "In 1606, the Dutch ship Duyfken made the first recorded European landing in Australia."]
+        ],
+        "07": [
+          [2007, "In 2007, the first Kindle e-reader was released."],
+          [1907, "In 1907, Picasso painted Les Demoiselles d'Avignon, a landmark on the road to Cubism."],
+          [1807, "In 1807, the British Parliament passed the act abolishing the slave trade in the British Empire."],
+          [1707, "In 1707, the Acts of Union united England and Scotland as Great Britain."],
+          [1607, "In 1607, Jamestown was founded, the first permanent English settlement in North America."]
+        ],
+        "08": [
+          [1908, "In 1908, the Tunguska explosion flattened a vast area of Siberian forest."],
+          [2008, "In 2008, the Large Hadron Collider at CERN was switched on for the first time."],
+          [1808, "In 1808, Beethoven's Fifth Symphony was first performed in Vienna."],
+          [1708, "In 1708, the Duke of Marlborough and Prince Eugene won the Battle of Oudenarde."],
+          [1608, "In 1608, Samuel de Champlain founded the city of Quebec."]
+        ],
+        "09": [
+          [1909, "In 1909, Louis Blériot made the first aeroplane flight across the English Channel."],
+          [2009, "In 2009, the Bitcoin network launched with its first block of transactions."],
+          [1809, "In 1809, Charles Darwin and Abraham Lincoln were born on the very same day."],
+          [1709, "In 1709, Peter the Great of Russia defeated Charles XII of Sweden at Poltava."],
+          [1609, "In 1609, Johannes Kepler published his first two laws of planetary motion."]
+        ],
+        "10": [
+          [null, "A squid has 10 appendages — eight arms and two tentacles."],
+          [1910, "In 1910, Halley's Comet swept past Earth, sparking fears as the planet crossed its tail."],
+          [1810, "In 1810, Munich held the first Oktoberfest, to celebrate a royal wedding."],
+          [1710, "In 1710, the Statute of Anne — the world's first copyright law — came into force in Britain."],
+          [2010, "In 2010, the Burj Khalifa opened in Dubai as the world's tallest building."]
+        ],
+        "11": [
+          [null, "M-theory, a proposed theory of everything, has 11 dimensions."],
+          [1911, "In 1911, Roald Amundsen's team became the first to reach the South Pole."],
+          [1811, "In 1811, Luddite workers began smashing textile machines in Nottinghamshire."],
+          [1711, "In 1711, the philosopher David Hume was born in Edinburgh."],
+          [2011, "In 2011, an earthquake and tsunami caused the Fukushima nuclear disaster in Japan."]
+        ],
+        "12": [
+          [null, "The human body has 12 pairs of cranial nerves."],
+          [1912, "In 1912, the Titanic sank on its maiden voyage after striking an iceberg."],
+          [1812, "In 1812, Napoleon invaded Russia with a vast army that winter destroyed."],
+          [1712, "In 1712, Thomas Newcomen's first practical steam engine was installed to pump water from a mine."],
+          [2012, "In 2012, scientists at CERN announced the discovery of the Higgs boson."]
+        ],
+        "13": [
+          [null, "The Ethiopian calendar has 13 months."],
+          [1913, "In 1913, the first crossword puzzle was published, in the New York World."],
+          [1813, "In 1813, Jane Austen's Pride and Prejudice was published anonymously."],
+          [1713, "In 1713, the Treaty of Utrecht ended the War of the Spanish Succession."],
+          [2013, "In 2013, a meteor exploded over Chelyabinsk in Russia, shattering windows across the city."]
+        ],
+        "14": [
+          [null, "A sonnet has 14 lines."],
+          [1914, "In 1914, the First World War began."],
+          [1814, "In 1814, Napoleon abdicated for the first time and was exiled to Elba."],
+          [1714, "In 1714, Daniel Fahrenheit invented the mercury thermometer."],
+          [2014, "In 2014, the Philae lander made the first landing on the nucleus of a comet."]
+        ],
+        "15": [
+          [null, "A rugby union team has 15 players on the field."],
+          [1915, "In 1915, a German U-boat sank the ocean liner Lusitania off Ireland."],
+          [1815, "In 1815, Napoleon was finally defeated at the Battle of Waterloo."],
+          [1715, "In 1715, Louis XIV of France died after a reign of 72 years."],
+          [2015, "In 2015, NASA's New Horizons spacecraft flew past Pluto, the first to visit it."]
+        ],
+        "16": [
+          [null, "An ear of corn typically has 16 rows of kernels."],
+          [1916, "In 1916, the Battle of the Somme began on the Western Front."],
+          [1816, "In 1816, the Year Without a Summer followed the eruption of Mount Tambora."],
+          [1716, "In 1716, the poet Thomas Gray — author of the famous Elegy — was born in London."],
+          [2016, "In 2016, scientists announced the first detection of gravitational waves."]
+        ],
+        "17": [
+          [null, "Some periodical cicadas emerge from underground only every 17 years."],
+          [1917, "In 1917, revolution in Russia overthrew the Tsar and brought the Bolsheviks to power."],
+          [1817, "In 1817, Jane Austen died in Winchester, aged 41."],
+          [1717, "In 1717, Handel's Water Music was performed on a barge on the Thames for King George I."],
+          [2017, "In 2017, astronomers discovered 'Oumuamua, the first known object to visit from interstellar space."]
+        ],
+        "18": [
+          [null, "A giraffe's tongue can be about 18 inches long."],
+          [1918, "In 1918, the Armistice of 11 November ended the fighting of the First World War."],
+          [1818, "In 1818, Mary Shelley's Frankenstein was published anonymously."],
+          [1718, "In 1718, French settlers founded the city of New Orleans."],
+          [2018, "In 2018, a youth football team was rescued from a flooded cave in Thailand."]
+        ],
+        "19": [
+          [null, "A standard Go board has 19 lines in each direction."],
+          [1919, "In 1919, Alcock and Brown made the first non-stop aeroplane flight across the Atlantic."],
+          [1819, "In 1819, cavalry charged a reform meeting in Manchester in the Peterloo Massacre."],
+          [1719, "In 1719, Daniel Defoe's Robinson Crusoe was published."],
+          [2019, "In 2019, the first image of a black hole was released."]
+        ],
+        "20": [
+          [null, "A child typically has 20 baby teeth."],
+          [1920, "In 1920, the 19th Amendment gave women the vote across the United States."],
+          [1820, "In 1820, a Russian expedition sighted the continent of Antarctica."],
+          [1720, "In 1720, the South Sea Bubble burst, ruining thousands of British investors."],
+          [2020, "In 2020, the World Health Organization declared COVID-19 a pandemic."]
+        ],
+        "21": [
+          [null, "A chicken egg typically takes about 21 days to hatch."],
+          [1921, "In 1921, insulin was first isolated by researchers in Toronto."],
+          [1821, "In 1821, Napoleon died in exile on the island of St Helena."],
+          [1721, "In 1721, Bach presented his Brandenburg Concertos to the Margrave of Brandenburg."],
+          [2021, "In 2021, NASA's Perseverance rover landed on Mars."]
+        ],
+        "22": [
+          [null, "A human skull is typically made up of 22 bones."],
+          [1922, "In 1922, Howard Carter discovered the tomb of Tutankhamun in Egypt."],
+          [1822, "In 1822, Champollion announced he had deciphered Egyptian hieroglyphs using the Rosetta Stone."],
+          [1722, "In 1722, a Dutch explorer became the first European to reach Easter Island, on Easter Sunday."],
+          [2022, "In 2022, the James Webb Space Telescope released its first images."]
+        ],
+        "23": [
+          [null, "Humans typically have 23 pairs of chromosomes."],
+          [1923, "In 1923, the Great Kantō earthquake devastated Tokyo and Yokohama."],
+          [1823, "In 1823, the Monroe Doctrine declared the Americas closed to new European colonisation."],
+          [1723, "In 1723, the economist Adam Smith was born in Scotland."],
+          [2023, "In 2023, India's Chandrayaan-3 made the first landing near the Moon's south pole."]
+        ],
+        "24": [
+          [null, "Most adult humans have 24 ribs."],
+          [1924, "In 1924, the first Winter Olympics were held at Chamonix in France."],
+          [1824, "In 1824, Beethoven's Ninth Symphony was first performed in Vienna."],
+          [1724, "In 1724, Bach's St John Passion was first performed in Leipzig."],
+          [2024, "In 2024, Paris hosted the Summer Olympics for the third time, a century after the second."]
+        ],
+        "25": [
+          [null, "The outer bull on a standard dartboard scores 25 points."],
+          [1925, "In 1925, F. Scott Fitzgerald's The Great Gatsby was published."],
+          [1825, "In 1825, the Stockton and Darlington Railway opened as the first public steam railway."],
+          [1725, "In 1725, Vivaldi's Four Seasons concertos were published."],
+          [1625, "In 1625, Charles I became king of England, Scotland and Ireland."]
+        ],
+        "26": [
+          [null, "A typical adult human foot has 26 bones."],
+          [1926, "In 1926, Robert Goddard launched the first liquid-fuelled rocket."],
+          [1826, "In 1826, Nicéphore Niépce made the earliest surviving photograph."],
+          [1726, "In 1726, Jonathan Swift's Gulliver's Travels was published."],
+          [1626, "In 1626, Dutch settlers bought Manhattan island from its Native American inhabitants."]
+        ],
+        "27": [
+          [null, "The Moon takes about 27 days to orbit the Earth once, measured against the stars."],
+          [1927, "In 1927, Charles Lindbergh made the first solo non-stop flight across the Atlantic."],
+          [1827, "In 1827, Beethoven died in Vienna."],
+          [1727, "In 1727, Isaac Newton died in London."],
+          [1627, "In 1627, Kepler published his Rudolphine Tables of planetary positions."]
+        ],
+        "28": [
+          [null, "A double-six set of dominoes has 28 dominoes."],
+          [1928, "In 1928, Alexander Fleming discovered penicillin growing on a mouldy dish."],
+          [1828, "In 1828, the novelist Leo Tolstoy was born in Russia."],
+          [1728, "In 1728, the explorer James Cook was born in Yorkshire."],
+          [1628, "In 1628, William Harvey published his discovery of the circulation of the blood."]
+        ],
+        "29": [
+          [null, "Saturn takes about 29 Earth years to orbit the Sun once."],
+          [1929, "In 1929, the Wall Street Crash began the Great Depression."],
+          [1829, "In 1829, Robert Peel founded London's Metropolitan Police."],
+          [1729, "In 1729, the city of Baltimore was founded in Maryland."],
+          [1629, "In 1629, the Dutch astronomer Christiaan Huygens was born in The Hague."]
+        ],
+        "30": [
+          [1930, "In 1930, Pluto was discovered."],
+          [null, "A tennis score of 30 is the second point a player can win in a game."],
+          [1830, "In 1830, the Liverpool and Manchester Railway opened as the first intercity steam railway."],
+          [1730, "In 1730, the astronomer Charles Messier was born in France."],
+          [1630, "In 1630, Puritan settlers founded the city of Boston."]
+        ],
+        "31": [
+          [null, "Humans typically have 31 pairs of spinal nerves."],
+          [1931, "In 1931, the Empire State Building opened in New York."],
+          [1831, "In 1831, Charles Darwin sailed from England aboard HMS Beagle."],
+          [1731, "In 1731, the scientist Henry Cavendish was born in Nice."],
+          [1631, "In 1631, Mount Vesuvius erupted, devastating towns around Naples."]
+        ],
+        "32": [
+          [null, "A cat has 32 muscles in each ear."],
+          [1932, "In 1932, James Chadwick discovered the neutron."],
+          [1832, "In 1832, the Reform Act redrew Britain's electoral map and widened the vote."],
+          [1732, "In 1732, George Washington was born in Virginia."],
+          [1632, "In 1632, construction began on the Taj Mahal in India."]
+        ],
+        "33": [
+          [null, "A human spine typically has 33 vertebrae, counting the fused bones of the sacrum and coccyx."],
+          [1933, "In 1933, Adolf Hitler became Chancellor of Germany."],
+          [1833, "In 1833, Parliament passed the act abolishing slavery across most of the British Empire."],
+          [1733, "In 1733, John Kay patented the flying shuttle, speeding up weaving."],
+          [1633, "In 1633, Galileo was tried by the Inquisition and forced to recant his support for heliocentrism."]
+        ],
+        "34": [
+          [1934, "In 1934, Donald Duck first appeared on screen, in The Wise Little Hen."],
+          [1834, "In 1834, fire gutted the Palace of Westminster in London."],
+          [1734, "In 1734, Bach's Christmas Oratorio was first performed in Leipzig."],
+          [null, "Selenium is element 34, and its electrical conductivity changes when light falls on it."],
+          [1634, "In 1634, the city of Trois-Rivières was founded in what is now Quebec."]
+        ],
+        "35": [
+          [1935, "In 1935, the first Penguin paperback books were published, priced at sixpence each."],
+          [1835, "In 1835, Halley's Comet returned to the inner solar system."],
+          [1735, "In 1735, Carl Linnaeus published Systema Naturae, his classification of living things."],
+          [null, "35mm became the standard film gauge for cinema for most of the 20th century."],
+          [1635, "In 1635, Boston Latin School was founded — the oldest public school in the United States."]
+        ],
+        "36": [
+          [null, "A standard piano has 36 black keys."],
+          [1936, "In 1936, the BBC began the world's first regular television service."],
+          [1836, "In 1836, the Battle of the Alamo was fought in Texas."],
+          [1736, "In 1736, the engineer James Watt was born in Scotland."],
+          [1636, "In 1636, Harvard College was founded in Massachusetts."]
+        ],
+        "37": [
+          [null, "A European roulette wheel has 37 pockets, numbered 0 to 36."],
+          [1937, "In 1937, the airship Hindenburg burst into flames landing in New Jersey."],
+          [1837, "In 1837, Queen Victoria came to the British throne."],
+          [1737, "In 1737, the violin maker Antonio Stradivari died in Cremona."],
+          [1637, "In 1637, Descartes published his Discourse on the Method, with its famous 'I think, therefore I am'."]
+        ],
+        "38": [
+          [1938, "In 1938, a living coelacanth was found off South Africa — a fish from a group thought to have died out with the dinosaurs."],
+          [1838, "In 1838, Charles Dickens's Oliver Twist was published in book form."],
+          [1738, "In 1738, John Wesley had the Aldersgate conversion experience that shaped Methodism."],
+          [null, "Korea is divided roughly along the 38th parallel of latitude."],
+          [1638, "In 1638, Galileo published his Discourses on the strength of materials and motion."]
+        ],
+        "39": [
+          [1939, "In 1939, Batman first appeared in Detective Comics."],
+          [1839, "In 1839, the First Opium War began between Britain and China."],
+          [1739, "In 1739, Britain and Spain went to war in the War of Jenkins' Ear."],
+          [null, "The Protestant Old Testament contains 39 books."],
+          [1639, "In 1639, the first printing press in British North America was set up at Cambridge, Massachusetts."]
+        ],
+        "40": [
+          [null, "A Monopoly board has 40 spaces."],
+          [1940, "In 1940, the RAF defeated the Luftwaffe in the Battle of Britain."],
+          [1840, "In 1840, the Penny Black became the world's first adhesive postage stamp."],
+          [1740, "In 1740, Frederick the Great became king of Prussia."],
+          [1640, "In 1640, the Bay Psalm Book became the first book printed in British North America."]
+        ],
+        "41": [
+          [null, "Mozart's final symphony is his 41st, nicknamed the Jupiter."],
+          [1941, "In 1941, Japan attacked Pearl Harbor, bringing the United States into the Second World War."],
+          [1841, "In 1841, Punch magazine was founded in London."],
+          [1741, "In 1741, Handel composed his Messiah in about 24 days."],
+          [1641, "In 1641, Descartes published his Meditations on First Philosophy."]
+        ],
+        "42": [
+          [null, "An adult dog typically has 42 teeth."],
+          [null, "A marathon is about 42 kilometres long."],
+          [1942, "In 1942, scientists in Chicago achieved the first self-sustaining nuclear chain reaction."],
+          [1842, "In 1842, the Treaty of Nanking ended the First Opium War and ceded Hong Kong to Britain."],
+          [1742, "In 1742, Handel's Messiah was first performed, in Dublin."]
+        ],
+        "43": [
+          [1943, "In 1943, the Slinky was invented, after engineer Richard James watched a spring walk itself down a shelf."],
+          [1843, "In 1843, Charles Dickens's A Christmas Carol was published."],
+          [1743, "In 1743, Thomas Jefferson was born in Virginia."],
+          [null, "Technetium, element 43, was the first element to be produced artificially."],
+          [1543, "In 1543, Copernicus published his theory that the Earth orbits the Sun."]
+        ],
+        "44": [
+          [null, "Rabbits typically have 44 chromosomes."],
+          [1944, "In 1944, Allied forces landed in Normandy on D-Day."],
+          [1844, "In 1844, Samuel Morse sent the first telegraph message between Washington and Baltimore."],
+          [1744, "In 1744, the earliest known rules of golf were written down in Edinburgh."],
+          [1644, "In 1644, China's Ming dynasty fell as Beijing was captured."]
+        ],
+        "45": [
+          [1945, "In 1945, the first patent for a microwave oven was filed."],
+          [1845, "In 1845, potato blight arrived in Ireland, beginning the Great Famine."],
+          [1745, "In 1745, the Leyden jar — the first electrical capacitor — was invented."],
+          [null, "Vinyl singles traditionally play at 45 revolutions per minute."],
+          [null, "A sapphire wedding anniversary marks 45 years of marriage."]
+        ],
+        "46": [
+          [1946, "In 1946, the bikini was first introduced in Paris."],
+          [1846, "In 1846, Neptune was discovered, found by following mathematical predictions."],
+          [1746, "In 1746, the Battle of Culloden ended the Jacobite rising in Scotland."],
+          [null, "Humans typically have 46 chromosomes in each cell."],
+          [1646, "In 1646, the philosopher and mathematician Gottfried Wilhelm Leibniz was born in Leipzig."]
+        ],
+        "47": [
+          [null, "Japan's Forty-seven Ronin are famed for avenging their master in the early 1700s."],
+          [1947, "In 1947, British India was partitioned into the independent states of India and Pakistan."],
+          [1847, "In 1847, Charlotte Brontë's Jane Eyre was published under the pseudonym Currer Bell."],
+          [1747, "In 1747, naval surgeon James Lind ran an early clinical trial showing citrus fruit cured scurvy."],
+          [1647, "In 1647, the naturalist and artist Maria Sibylla Merian was born in Frankfurt."]
+        ],
+        "48": [
+          [1948, "In 1948, the first Polaroid instant camera went on sale."],
+          [1848, "In 1848, Marx and Engels published The Communist Manifesto."],
+          [1748, "In 1748, systematic excavations began at the buried Roman city of Pompeii."],
+          [null, "The 48 contiguous states of the USA are often called the Lower 48."],
+          [1648, "In 1648, the Peace of Westphalia ended the Thirty Years' War in Europe."]
+        ],
+        "49": [
+          [1949, "In 1949, Lego's first plastic building bricks, called Automatic Binding Bricks, went on sale."],
+          [1849, "In 1849, the 'forty-niners' rushed to California in search of gold."],
+          [1749, "In 1749, Edward Jenner, pioneer of vaccination, was born in Gloucestershire."],
+          [1649, "In 1649, King Charles I was executed in London."],
+          [null, "Indium is element 49, and its compounds are used in touchscreen coatings."]
+        ],
+        "50": [
+          [1950, "In 1950, the Diners Club card — the first general-purpose charge card — was introduced."],
+          [1850, "In 1850, California became a state of the United States."],
+          [1750, "In 1750, Johann Sebastian Bach died in Leipzig."],
+          [null, "The United States has 50 states."],
+          [1650, "In 1650, the philosopher René Descartes died in Stockholm."]
+        ],
+        "51": [
+          [1951, "In 1951, the UNIVAC I computer was delivered to the US Census Bureau."],
+          [1851, "In 1851, the Great Exhibition opened in London's Crystal Palace."],
+          [1751, "In 1751, the first volume of Diderot's Encyclopédie was published in Paris."],
+          [1651, "In 1651, Thomas Hobbes published Leviathan, his great work of political philosophy."],
+          [null, "Area 51 is a secretive United States Air Force facility in the Nevada desert."]
+        ],
+        "52": [
+          [null, "A whale nicknamed the 52-hertz whale calls at about 52 hertz — higher than other blue or fin whales."],
+          [1952, "In 1952, Elizabeth II became queen on the death of her father, George VI."],
+          [1852, "In 1852, Harriet Beecher Stowe's Uncle Tom's Cabin was published in book form."],
+          [1752, "In 1752, Britain skipped 11 days when it adopted the Gregorian calendar."],
+          [1652, "In 1652, Dutch settlers founded a refreshment station at the Cape of Good Hope, growing into Cape Town."]
+        ],
+        "53": [
+          [1953, "In 1953, Edmund Hillary and Tenzing Norgay made the first ascent of Mount Everest."],
+          [1853, "In 1853, the Crimean War began."],
+          [1753, "In 1753, the British Museum was founded by Act of Parliament."],
+          [null, "Iodine is element 53, and the thyroid gland needs it to make its hormones."],
+          [1653, "In 1653, Oliver Cromwell became Lord Protector of England, Scotland and Ireland."]
+        ],
+        "54": [
+          [null, "A Cambio deck has 54 cards — a full deck plus 2 Jokers."],
+          [1954, "In 1954, Roger Bannister ran the first sub-four-minute mile."],
+          [1854, "In 1854, the Charge of the Light Brigade took place at the Battle of Balaclava."],
+          [1754, "In 1754, fighting began in North America in what became the French and Indian War."],
+          [1654, "In 1654, Otto von Guericke demonstrated the power of a vacuum with his Magdeburg hemispheres."]
+        ],
+        "55": [
+          [1955, "In 1955, Disneyland opened in California."],
+          [1855, "In 1855, Henry Bessemer patented his process for making steel cheaply."],
+          [1755, "In 1755, an earthquake, tsunami and fires destroyed much of Lisbon."],
+          [1655, "In 1655, Christiaan Huygens discovered Titan, Saturn's largest moon."],
+          [null, "An emerald wedding anniversary marks 55 years of marriage."]
+        ],
+        "56": [
+          [1956, "In 1956, the Eurovision Song Contest was held for the first time, in Switzerland."],
+          [1856, "In 1856, the first recognised Neanderthal fossil was found in Germany's Neander Valley."],
+          [1756, "In 1756, Wolfgang Amadeus Mozart was born in Salzburg."],
+          [1656, "In 1656, Christiaan Huygens invented the pendulum clock."],
+          [null, "Barium is element 56, and its compounds colour fireworks green."]
+        ],
+        "57": [
+          [1957, "In 1957, Sputnik 1 became the first artificial satellite to orbit the Earth."],
+          [1857, "In 1857, Sheffield FC was founded — recognised as the world's oldest football club."],
+          [1757, "In 1757, the East India Company defeated the ruler of Bengal at the Battle of Plassey."],
+          [null, "Heinz famously advertised 57 varieties, a slogan its founder chose because he liked the number."],
+          [1657, "In 1657, Oliver Cromwell refused Parliament's offer of the crown."]
+        ],
+        "58": [
+          [1958, "In 1958, NASA was established."],
+          [1858, "In 1858, Darwin's and Wallace's papers on evolution by natural selection were presented in London."],
+          [1758, "In 1758, Halley's Comet returned as predicted, first spotted on Christmas night."],
+          [null, "Cerium is element 58 and the most abundant of the rare-earth elements."],
+          [1658, "In 1658, Aurangzeb seized the Mughal throne in India."]
+        ],
+        "59": [
+          [1959, "In 1959, the Barbie doll first went on sale."],
+          [1859, "In 1859, Charles Darwin published On the Origin of Species."],
+          [1759, "In 1759, British forces captured Quebec after the Battle of the Plains of Abraham."],
+          [1659, "In 1659, Christiaan Huygens published his explanation of Saturn's rings."],
+          [null, "Praseodymium is element 59, used in strong magnets and aircraft alloys."]
+        ],
+        "60": [
+          [null, "A cheetah can reach about 60 miles per hour in a short burst."],
+          [1960, "In 1960, Theodore Maiman operated the first laser."],
+          [1860, "In 1860, Abraham Lincoln was elected President of the United States."],
+          [1760, "In 1760, George III became king of Great Britain and Ireland."],
+          [1660, "In 1660, the Royal Society was founded in London."]
+        ],
+        "61": [
+          [1961, "In 1961, Ham the chimpanzee became the first great ape in space."],
+          [1861, "In 1861, the American Civil War began with the attack on Fort Sumter."],
+          [1761, "In 1761, astronomers around the world observed a transit of Venus to measure the solar system."],
+          [1661, "In 1661, Robert Boyle published The Sceptical Chymist, a landmark of modern chemistry."],
+          [null, "Promethium is element 61, named after Prometheus of Greek myth."]
+        ],
+        "62": [
+          [1962, "In 1962, the Telstar satellite relayed the first live transatlantic television pictures."],
+          [1862, "In 1862, Victor Hugo's Les Misérables was published."],
+          [1762, "In 1762, Catherine the Great became Empress of Russia after a coup."],
+          [null, "Samarium is element 62, used in samarium-cobalt magnets that keep working at high temperatures."],
+          [1662, "In 1662, the Royal Society received its royal charter from Charles II."]
+        ],
+        "63": [
+          [1963, "In 1963, Doctor Who was first broadcast on television."],
+          [1863, "In 1863, the first line of the London Underground opened."],
+          [1763, "In 1763, the Treaty of Paris ended the Seven Years' War, with France ceding Canada to Britain."],
+          [null, "Europium is element 63, used in the red phosphors of television screens."],
+          [1663, "In 1663, the colony of Carolina was chartered in North America."]
+        ],
+        "64": [
+          [null, "The standard genetic code has 64 codons."],
+          [1964, "In 1964, the Civil Rights Act was signed into law in the United States."],
+          [1864, "In 1864, the first Geneva Convention was signed to protect wounded soldiers."],
+          [1764, "In 1764, James Hargreaves invented the spinning jenny."],
+          [1664, "In 1664, the Dutch colony of New Amsterdam surrendered to the English and was renamed New York."]
+        ],
+        "65": [
+          [1965, "In 1965, Alexei Leonov made the first spacewalk."],
+          [1865, "In 1865, Abraham Lincoln was assassinated in Washington."],
+          [1765, "In 1765, Britain's Stamp Act imposed a tax on its American colonies."],
+          [1665, "In 1665, the Great Plague swept through London."],
+          [null, "Terbium is element 65, used in the green phosphors of lamps and screens."]
+        ],
+        "66": [
+          [1966, "In 1966, Star Trek was first broadcast on television."],
+          [1866, "In 1866, the first successful transatlantic telegraph cable was laid."],
+          [1766, "In 1766, Henry Cavendish identified hydrogen as a distinct gas."],
+          [1666, "In 1666, the Great Fire of London destroyed much of the old city."],
+          [null, "Route 66 was the famous American highway running from Chicago to Santa Monica."]
+        ],
+        "67": [
+          [1967, "In 1967, the first cash machine (ATM) was installed, at a bank branch in Enfield, London."],
+          [1867, "In 1867, Canada became a self-governing Dominion through Confederation."],
+          [1767, "In 1767, surveyors completed the Mason-Dixon line between Pennsylvania and Maryland."],
+          [1667, "In 1667, John Milton's Paradise Lost was published."],
+          [null, "Holmium is element 67, named after Stockholm, the home city of one of its discoverers."]
+        ],
+        "68": [
+          [1968, "In 1968, Apollo 8 became the first crewed spacecraft to orbit the Moon."],
+          [1868, "In 1868, the Meiji Restoration returned power to the Emperor of Japan."],
+          [1768, "In 1768, Captain James Cook set sail on his first Pacific voyage aboard Endeavour."],
+          [null, "Erbium is element 68, and erbium-doped fibres amplify signals in fibre-optic cables."],
+          [1668, "In 1668, the first triple alliance was formed by England, Sweden and the Dutch Republic."]
+        ],
+        "69": [
+          [1969, "In 1969, the first message sent over ARPANET was just \"LO\" — the system crashed before \"LOGIN\" finished."],
+          [1869, "In 1869, the Suez Canal opened in Egypt."],
+          [1769, "In 1769, Napoleon Bonaparte was born in Corsica."],
+          [1669, "In 1669, the alchemist Hennig Brand discovered phosphorus while searching for gold in urine."],
+          [null, "Thulium is element 69, one of the rarest of the rare-earth elements."]
+        ],
+        "70": [
+          [1970, "In 1970, the first Earth Day was held."],
+          [1870, "In 1870, the Franco-Prussian War began."],
+          [1770, "In 1770, Captain Cook landed at Botany Bay and charted Australia's east coast."],
+          [1670, "In 1670, the Hudson's Bay Company was chartered in London."],
+          [null, "A platinum wedding anniversary marks 70 years of marriage."]
+        ],
+        "71": [
+          [null, "About 71% of Earth's surface is covered by water."],
+          [1971, "In 1971, Ray Tomlinson sent the first email between computers."],
+          [1871, "In 1871, the German Empire was proclaimed at Versailles."],
+          [1771, "In 1771, the first edition of Encyclopaedia Britannica was completed in Edinburgh."],
+          [1671, "In 1671, the Welsh privateer Henry Morgan sacked Panama City."]
+        ],
+        "72": [
+          [1972, "In 1972, Pong — one of the first commercially successful video games — was released."],
+          [1872, "In 1872, Yellowstone was established as the world's first national park."],
+          [1772, "In 1772, Poland was partitioned for the first time between Russia, Prussia and Austria."],
+          [1672, "In 1672, Isaac Newton presented his experiments showing white light is made of colours."],
+          [null, "A standard championship golf course is usually par 72."]
+        ],
+        "73": [
+          [1973, "In 1973, Martin Cooper made the first handheld mobile phone call."],
+          [1873, "In 1873, James Clerk Maxwell published his Treatise on Electricity and Magnetism."],
+          [1773, "In 1773, American colonists dumped tea into Boston Harbor in the Boston Tea Party."],
+          [null, "Tantalum is element 73, used in the tiny capacitors inside mobile phones."],
+          [1673, "In 1673, Molière died in Paris shortly after performing in his own play."]
+        ],
+        "74": [
+          [1974, "In 1974, the first product scanned with a barcode was a pack of Wrigley's chewing gum."],
+          [1874, "In 1874, the first Impressionist exhibition was held in Paris."],
+          [1774, "In 1774, Joseph Priestley discovered oxygen."],
+          [null, "Tungsten is element 74 and has the highest melting point of all metals."],
+          [1674, "In 1674, John Milton, author of Paradise Lost, died in London."]
+        ],
+        "75": [
+          [null, "American bingo uses 75 numbered balls."],
+          [1975, "In 1975, Microsoft was founded by Bill Gates and Paul Allen."],
+          [1875, "In 1875, Matthew Webb became the first person to swim the English Channel unaided."],
+          [1775, "In 1775, the American Revolutionary War began at Lexington and Concord."],
+          [1675, "In 1675, the Royal Observatory was founded at Greenwich."]
+        ],
+        "76": [
+          [1976, "In 1976, Apple's first computer, the Apple I, went on sale."],
+          [1876, "In 1876, Alexander Graham Bell patented the telephone."],
+          [1776, "In 1776, the United States Declaration of Independence was adopted."],
+          [null, "Osmium is element 76 and the densest naturally occurring element."],
+          [1676, "In 1676, Nathaniel Bacon led a rebellion of settlers in colonial Virginia."]
+        ],
+        "77": [
+          [1977, "In 1977, the first full-body MRI scan of a human was performed."],
+          [1877, "In 1877, the first Wimbledon tennis championships were held."],
+          [1777, "In 1777, the United States Congress adopted the Stars and Stripes flag."],
+          [null, "Iridium is element 77, and a worldwide layer of it is evidence of the asteroid that ended the dinosaurs."],
+          [1677, "In 1677, Baruch Spinoza, the Dutch philosopher, died in The Hague."]
+        ],
+        "78": [
+          [null, "A tarot deck has 78 cards."],
+          [1978, "In 1978, Louise Brown became the first baby born through IVF."],
+          [1878, "In 1878, the first telephone exchange opened in New Haven, Connecticut."],
+          [1778, "In 1778, Captain Cook became the first known European to reach the Hawaiian islands."],
+          [1678, "In 1678, John Bunyan's The Pilgrim's Progress was published."]
+        ],
+        "79": [
+          [1979, "In 1979, Sony launched the first Walkman in Japan."],
+          [1879, "In 1879, Thomas Edison demonstrated a practical incandescent light bulb."],
+          [1779, "In 1779, Captain Cook was killed in Hawaii."],
+          [1679, "In 1679, England's Habeas Corpus Act was passed, guarding against unlawful imprisonment."],
+          [null, "Gold is element 79 in the periodic table."]
+        ],
+        "80": [
+          [1980, "In 1980, Pac-Man was first released in Japan."],
+          [1880, "In 1880, the Australian outlaw Ned Kelly was hanged in Melbourne."],
+          [1780, "In 1780, the Gordon Riots swept London in protest against Catholic relief."],
+          [null, "Mercury is element 80 and the only metal that is liquid at ordinary room temperature."],
+          [1680, "In 1680, the Pueblo peoples of New Mexico revolted against Spanish rule."]
+        ],
+        "81": [
+          [null, "A shogi board has 81 squares, in a 9 by 9 grid."],
+          [1981, "In 1981, the music channel MTV was launched in the United States."],
+          [1881, "In 1881, Louis Pasteur publicly demonstrated his anthrax vaccine on sheep."],
+          [1781, "In 1781, William Herschel discovered Uranus, the first planet found with a telescope."],
+          [1681, "In 1681, William Penn received the charter for the colony of Pennsylvania."]
+        ],
+        "82": [
+          [1982, "In 1982, computer scientist Scott Fahlman proposed the :-) emoticon."],
+          [1882, "In 1882, Robert Koch identified the bacterium that causes tuberculosis."],
+          [1782, "In 1782, James Watt patented his double-acting steam engine."],
+          [1682, "In 1682, Edmond Halley observed the comet that now bears his name."],
+          [null, "Lead is element 82, still used in car batteries and radiation shielding."]
+        ],
+        "83": [
+          [1983, "In 1983, ARPANET switched to the TCP/IP protocols the modern internet still runs on."],
+          [1883, "In 1883, the eruption of Krakatoa was heard thousands of miles away."],
+          [1783, "In 1783, the Montgolfier brothers' balloon made the first manned free flight, over Paris."],
+          [1683, "In 1683, the Ottoman siege of Vienna was lifted by a relief army."],
+          [null, "Bismuth is element 83, famous for its iridescent, staircase-like crystals."]
+        ],
+        "84": [
+          [null, "Uranus takes about 84 Earth years to orbit the Sun once."],
+          [1984, "In 1984, Tetris was created in the Soviet Union."],
+          [1884, "In 1884, an international conference chose Greenwich as the prime meridian."],
+          [1784, "In 1784, Benjamin Franklin described the bifocal spectacles he had devised."],
+          [1684, "In 1684, Leibniz published the first paper on differential calculus."]
+        ],
+        "85": [
+          [1985, "In 1985, the first .com domain name was registered."],
+          [1885, "In 1885, Karl Benz built the Patent-Motorwagen, the first practical automobile."],
+          [1785, "In 1785, a balloon made the first aerial crossing of the English Channel."],
+          [1685, "In 1685, the composers Bach, Handel and Domenico Scarlatti were all born."],
+          [null, "Astatine is element 85 and one of the rarest naturally occurring elements on Earth."]
+        ],
+        "86": [
+          [1986, "In 1986, Pixar was founded as an independent company."],
+          [1886, "In 1886, the Statue of Liberty was dedicated in New York Harbor."],
+          [1786, "In 1786, Mozart's opera The Marriage of Figaro was first performed in Vienna."],
+          [null, "Radon is element 86, a radioactive gas that can accumulate in homes."],
+          [1686, "In 1686, Isaac Newton presented the first book of his Principia to the Royal Society."]
+        ],
+        "87": [
+          [1987, "In 1987, The Simpsons first appeared on television, as short cartoons."],
+          [1887, "In 1887, Heinrich Hertz generated and detected radio waves in his laboratory."],
+          [1787, "In 1787, the United States Constitution was signed in Philadelphia."],
+          [1687, "In 1687, Newton's Principia was published, setting out his laws of motion and gravitation."],
+          [null, "Francium is element 87, a highly radioactive alkali metal discovered in Paris."]
+        ],
+        "88": [
+          [null, "There are 88 officially recognised constellations in the night sky."],
+          [1988, "In 1988, the first transatlantic fibre-optic telephone cable entered service."],
+          [1888, "In 1888, Kodak launched its first camera with the slogan 'You press the button, we do the rest'."],
+          [1788, "In 1788, the First Fleet arrived at Sydney Cove to found a British colony in Australia."],
+          [1688, "In 1688, the Glorious Revolution drove James II from the English throne."]
+        ],
+        "89": [
+          [1989, "In 1989, Tim Berners-Lee proposed what became the World Wide Web."],
+          [1889, "In 1889, the Eiffel Tower was completed for the Paris World's Fair."],
+          [1789, "In 1789, Parisian crowds stormed the Bastille, igniting the French Revolution."],
+          [1689, "In 1689, England's Bill of Rights was enacted."],
+          [null, "Actinium is element 89, named from the Greek word for a ray of light."]
+        ],
+        "90": [
+          [null, "About 90% of the world's people live in the Northern Hemisphere."],
+          [1990, "In 1990, Nelson Mandela was released from prison after 27 years."],
+          [1890, "In 1890, London opened the first deep-level electric underground railway."],
+          [1790, "In 1790, the first United States census counted the young nation's population."],
+          [1690, "In 1690, Boston's Publick Occurrences became the first newspaper in British North America — and was suppressed after one issue."]
+        ],
+        "91": [
+          [1991, "In 1991, Linus Torvalds released the first Linux kernel."],
+          [1891, "In 1891, James Naismith invented basketball in Massachusetts."],
+          [1791, "In 1791, Mozart died in Vienna at the age of 35."],
+          [null, "Protactinium is element 91, a rare and highly radioactive metal."],
+          [1691, "In 1691, the Battle of Aughrim was fought in Ireland, one of the bloodiest battles on Irish soil."]
+        ],
+        "92": [
+          [1992, "In 1992, the first text message was sent — it read \"Merry Christmas\"."],
+          [1892, "In 1892, Rudolf Diesel applied for a patent for his new type of engine."],
+          [1792, "In 1792, France abolished the monarchy and proclaimed a republic."],
+          [null, "Uranium is element 92, the fuel used in most nuclear reactors."],
+          [1692, "In 1692, the Salem witch trials took place in Massachusetts."]
+        ],
+        "93": [
+          [1993, "In 1993, Beanie Babies were first introduced."],
+          [1893, "In 1893, New Zealand became the first country to grant women the vote in national elections."],
+          [1793, "In 1793, the Louvre in Paris opened as a public museum."],
+          [null, "Neptunium is element 93, the first transuranium element to be discovered."],
+          [1693, "In 1693, an earthquake destroyed much of the Sicilian city of Catania."]
+        ],
+        "94": [
+          [1994, "In 1994, the QR code was invented in Japan, to track car parts."],
+          [1894, "In 1894, the Dreyfus affair began in France."],
+          [1794, "In 1794, Eli Whitney patented his cotton gin."],
+          [null, "Plutonium is element 94, named after Pluto, following uranium and neptunium in the planetary sequence."],
+          [1694, "In 1694, the Bank of England was founded."]
+        ],
+        "95": [
+          [1995, "In 1995, the first item sold on eBay was a broken laser pointer."],
+          [1895, "In 1895, Wilhelm Röntgen discovered X-rays."],
+          [1795, "In 1795, France adopted the metric system by law."],
+          [null, "Americium is element 95, and a tiny amount of it is used in many smoke detectors."],
+          [1695, "In 1695, England's Licensing Act lapsed, ending pre-publication censorship of the press."]
+        ],
+        "96": [
+          [1996, "In 1996, Dolly the sheep — the first mammal cloned from an adult cell — was born."],
+          [1896, "In 1896, the first modern Olympic Games were held in Athens."],
+          [1796, "In 1796, Edward Jenner tested vaccination against smallpox using cowpox."],
+          [null, "Curium is element 96, named in honour of Marie and Pierre Curie."],
+          [1696, "In 1696, Peter the Great captured the Ottoman fortress of Azov."]
+        ],
+        "97": [
+          [1997, "In 1997, Harry Potter and the Philosopher's Stone was first published."],
+          [1897, "In 1897, J. J. Thomson discovered the electron."],
+          [1797, "In 1797, André-Jacques Garnerin made the first parachute jump, over Paris."],
+          [null, "Berkelium is element 97, named after Berkeley, California, where it was discovered."],
+          [1697, "In 1697, the Treaty of Ryswick ended the Nine Years' War in Europe."]
+        ],
+        "98": [
+          [1998, "In 1998, the first module of the International Space Station was launched."],
+          [1898, "In 1898, Marie and Pierre Curie announced the discovery of polonium and radium."],
+          [1798, "In 1798, Nelson defeated the French fleet at the Battle of the Nile."],
+          [1698, "In 1698, Thomas Savery patented an early steam pump for draining mines."],
+          [null, "Californium is element 98, named after California and its university."]
+        ],
+        "99": [
+          [1999, "In 1999, the music-sharing service Napster was launched."],
+          [1899, "In 1899, the Boer War began in South Africa."],
+          [1799, "In 1799, French soldiers in Egypt discovered the Rosetta Stone."],
+          [null, "Einsteinium is element 99, named after Albert Einstein and first found in hydrogen-bomb fallout."],
+          [1699, "In 1699, the Treaty of Karlowitz ended the Great Turkish War."]
+        ]
+      };
+      /* The table flattened into one list of 500 fact
+         objects ({key, year|n, fact}), five per combination
+         in key order. A null year in the table becomes a
+         number fact whose n is the combination itself. */
+      const DAILY_FACTS = (() => {
+        const facts = [];
+        Object.keys(DAILY_FACT_TABLE).sort().forEach(key => {
+          DAILY_FACT_TABLE[key].forEach(entry => {
+            const year = entry[0], text = entry[1];
+            facts.push(year ? { key: key, year: year, fact: text }
+                            : { key: key, n: Number(key), fact: text });
+          });
+        });
+        return facts;
+      })();
+      /* The order the 500 facts are used in: a fixed
+         permutation of all 500 (shuffled with a seeded
+         generator, so the order is the same for everyone
+         and never changes), walked one step per UTC day
+         from Daily #1. Because it is one permutation cycled
+         every 500 days, every fact is used exactly once
+         before any of them repeats — 500 days with no
+         repeat, each combination coming up five times with
+         a different fact each time. Adjacent days never
+         share the same combination either: after shuffling,
+         any day that would repeat the previous day's
+         combination is swapped with a later day that breaks
+         no other adjacency (the wrap from day 500 back to
+         day 1 is checked the same way). Daily #1
+         (29 Dec 2026) keeps the combination-42 dog-teeth
+         fact the Daily launched with. */
+      const DAILY_FACT_ORDER = (() => {
+        const launch = DAILY_FACTS.findIndex(f => f.key === "42");
+        const rest = DAILY_FACTS.map((f, i) => i).filter(i => i !== launch);
+        let state = 0x9e3779b9;
+        const next = () => {
+          state = (state + 0x6D2B79F5) >>> 0;
+          let t = state;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        for (let i = rest.length - 1; i > 0; i--) {
+          const j = Math.floor(next() * (i + 1));
+          [rest[i], rest[j]] = [rest[j], rest[i]];
+        }
+        const order = [launch].concat(rest);
+        const sameKey = (a, b) => DAILY_FACTS[a].key === DAILY_FACTS[b].key;
+        for (let i = 1; i < order.length; i++) {
+          if (!sameKey(order[i], order[i - 1])) continue;
+          for (let j = i + 1; j < order.length; j++) {
+            if (sameKey(order[j], order[i - 1])) continue;
+            if (i + 1 < order.length && j !== i + 1 && sameKey(order[j], order[i + 1])) continue;
+            if (sameKey(order[i], order[j - 1])) continue;
+            if (j + 1 < order.length && sameKey(order[i], order[j + 1])) continue;
+            [order[i], order[j]] = [order[j], order[i]];
+            break;
+          }
+        }
+        if (sameKey(order[order.length - 1], order[0])) {
+          const last = order.length - 1;
+          for (let j = 1; j < last; j++) {
+            if (sameKey(order[j], order[0]) || sameKey(order[j], order[last - 1])) continue;
+            if (sameKey(order[last], order[j - 1]) || sameKey(order[last], order[j + 1])) continue;
+            [order[last], order[j]] = [order[j], order[last]];
+            break;
+          }
+        }
+        return order;
+      })();
+
+      /* Daily record persisted on this device only (localStorage,
+         live site): streak, history and the one-scored-attempt-per-day
+         limit survive reloads. No account, no personal data, and
+         nothing is sent to a server. */
+      const DAILY_STORAGE_KEY = "cambio-daily-v1";
+      const dailyState = (function loadDailyState() {
+        const fresh = { results: {}, history: [], streak: 0, lastDateKey: null, best: null, wins: 0 };
+        try {
+          const raw = window.localStorage.getItem(DAILY_STORAGE_KEY);
+          if (!raw) return fresh;
+          const saved = JSON.parse(raw);
+          if (!saved || typeof saved !== "object") return fresh;
+          return {
+            results: (saved.results && typeof saved.results === "object") ? saved.results : {},
+            history: Array.isArray(saved.history) ? saved.history : [],
+            streak: Number(saved.streak) || 0,
+            lastDateKey: saved.lastDateKey || null,
+            best: (saved.best === null || saved.best === undefined) ? null : Number(saved.best),
+            wins: Number(saved.wins) || 0
+          };
+        } catch (e) { return fresh; }
+      })();
+      function saveDailyState() {
+        try { window.localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(dailyState)); } catch (e) { /* storage unavailable: kept for this visit */ }
+      }
+
+      function dailyDateKey(now) {
+        const d = now || new Date();
+        const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+        const day = String(d.getUTCDate()).padStart(2, "0");
+        return d.getUTCFullYear() + "-" + m + "-" + day;
+      }
+      function dailyKeyToUTC(key) {
+        const p = key.split("-").map(Number);
+        return Date.UTC(p[0], p[1] - 1, p[2]);
+      }
+      /* FNV-1a hash of a string to an unsigned 32-bit seed. */
+      function hashSeed(str) {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 0x01000193);
+        }
+        return h >>> 0;
+      }
+      /* Today's three bots: the 40-name pool shuffled with a
+         generator seeded from the date alone (its own seed
+         stream, so it never disturbs the seeded deal, turn
+         order or bot decisions), first three names taken — so
+         everyone faces the same three named bots today, with
+         no repeats at the table, and a different trio each day.
+         If a day's trio would be the same set as the previous
+         day's, the third name is swapped for the next name in
+         that day's shuffle, which guarantees consecutive days
+         never field the same trio. Working that out means
+         walking the days from Daily #1 (29 Dec 2026) to the
+         date asked for — a few thousand cheap shuffles even
+         years out — and each day's trio is cached, so it only
+         ever happens once per date in a visit. Dates before
+         Daily #1 walk backwards from it the same way. If the
+         player's own chosen name matches one of the three,
+         startDaily() labels that bot "(computer)" rather than
+         swapping it, so the trio itself stays the same for
+         everyone that day. */
+      const dailyBotNamesCache = {};
+      function dailyBotShuffle(dateKey) {
+        let state = hashSeed("cambio-daily|" + dateKey + "|bot-names");
+        const next = () => {
+          state = (state + 0x6D2B79F5) >>> 0;
+          let t = state;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const pool = BOT_NAME_POOL.slice();
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(next() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        return pool;
+      }
+      function dailyBotNames(dateKey) {
+        if (dailyBotNamesCache[dateKey]) return dailyBotNamesCache[dateKey].slice();
+        const days = Math.round((dailyKeyToUTC(dateKey) - DAILY_EPOCH_UTC) / 86400000);
+        const sameTrio = (a, b) => a.every(n => b.indexOf(n) >= 0);
+        let trio = null, neighbour = null;
+        const step = days >= 0 ? 1 : -1;
+        for (let d = 0; step > 0 ? d <= days : d >= days; d += step) {
+          const key = dailyDateKey(new Date(DAILY_EPOCH_UTC + d * 86400000));
+          const shuffled = dailyBotShuffle(key);
+          trio = shuffled.slice(0, 3);
+          if (neighbour && sameTrio(trio, neighbour)) trio = [trio[0], trio[1], shuffled[3]];
+          dailyBotNamesCache[key] = trio.slice();
+          neighbour = trio;
+        }
+        return trio.slice();
+      }
+      /* The Daily has no wheel: today's turn order (seat indices,
+         0 = the player, 1–3 = the computer players) is predefined
+         by shuffling the four seats with a generator seeded from
+         the date alone, so it is the same for everyone today and
+         different from day to day. It uses its own seed stream,
+         so it never disturbs the seeded deal or bot decisions. */
+      function dailyTurnOrder(dateKey) {
+        let state = hashSeed("cambio-daily|" + dateKey + "|turn-order");
+        const next = () => {
+          state = (state + 0x6D2B79F5) >>> 0;
+          let t = state;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const order = [0, 1, 2, 3];
+        for (let i = order.length - 1; i > 0; i--) {
+          const j = Math.floor(next() * (i + 1));
+          [order[i], order[j]] = [order[j], order[i]];
+        }
+        return order;
+      }
+      function dailyInfoFor(dateKey) {
+        const days = Math.round((dailyKeyToUTC(dateKey) - DAILY_EPOCH_UTC) / 86400000);
+        const number = days + 1;
+        /* One step per day through the fixed permutation of
+           all 500 facts (DAILY_FACT_ORDER), so the same fact
+           and combination apply to everyone today and no
+           fact repeats until all 500 have been used. */
+        const factPos = ((days % DAILY_FACT_ORDER.length) + DAILY_FACT_ORDER.length) % DAILY_FACT_ORDER.length;
+        const fact = DAILY_FACTS[DAILY_FACT_ORDER[factPos]];
+        const pack = PACK_OPTIONS[hashSeed("cambio-daily|" + dateKey + "|pack") % PACK_OPTIONS.length];
+        const felt = FELT_OPTIONS[hashSeed("cambio-daily|" + dateKey + "|felt") % FELT_OPTIONS.length];
+        return {
+          dateKey, number, fact, pack, felt,
+          /* Exactly two digits, for the two known bottom cards:
+             the fact's combination key itself — a global fact's
+             two-digit number, or a year fact's last two digits
+             (1987 → 8 and 7; 2004 → 0 and 4, Joker then 4). */
+          digits: fact.key.split("").map(Number),
+          botNames: dailyBotNames(dateKey),
+          turnOrder: dailyTurnOrder(dateKey)
+        };
+      }
+      /* How the bottom two cards relate to today's fact, in
+         words — used on the intro and result screens. It only
+         ever describes the two known cards, never the top two. */
+      function dailyFactMatchText(fact) {
+        return fact.year
+          ? "the last two digits of " + fact.year
+          : "the digits of " + fact.n;
+      }
+      function dailyLinkText(info) {
+        return "Your two known cards are the bottom two you'll peek at: bottom-left then bottom-right, they match " +
+          dailyFactMatchText(info.fact) + " in order. Your top two cards stay unknown." +
+          (info.digits.indexOf(0) >= 0 ? " A Joker is worth 0." : "");
+      }
+      function dailyTurnOrderText(info) {
+        const names = ["You"].concat(info.botNames);
+        const ordered = info.turnOrder.map(i => names[i]);
+        return "No wheel in the Daily — today's turn order is set for everyone: " +
+          ordered.join(" → ") + ", so " + (ordered[0] === "You" ? "you start" : ordered[0] + " starts") + ".";
+      }
+      function dailyShareText(result) {
+        return "Cambio Daily #" + result.number + ": " + (result.won ? "won" : "lost") +
+          " with " + result.score + " in " + result.turns + (result.turns === 1 ? " turn" : " turns") +
+          "\nhttps://www.cambiogame.co.uk/";
+      }
+      function formatDailyDate(dateKey, style) {
+        return new Date(dailyKeyToUTC(dateKey)).toLocaleDateString("en-GB", Object.assign({ timeZone: "UTC" }, style));
+      }
+      function updateDailyButton() {
+        const info = dailyInfoFor(dailyDateKey());
+        const result = dailyState.results[info.dateKey];
+        const sub = $("#daily-btn-sub");
+        if (!sub) return;
+        sub.textContent = result
+          ? "Daily #" + info.number + " played — " + (result.won ? "won" : "lost") + " with " + result.score + " · tap for your result"
+          : "Daily #" + info.number + " · " + formatDailyDate(info.dateKey, { day: "numeric", month: "short" }) + " — same deal for everyone";
+      }
+      function renderDailyScreen() {
+        const info = dailyInfoFor(dailyDateKey());
+        const result = dailyState.results[info.dateKey] || null;
+        $("#daily-title").textContent = "Daily Cambio #" + info.number;
+        $("#daily-date").textContent = formatDailyDate(info.dateKey, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " (UTC)";
+        $("#daily-turn-order").textContent = dailyTurnOrderText(info);
+        $("#daily-fact-num").textContent = info.fact.year || info.fact.n;
+        $("#daily-fact-text").textContent = info.fact.fact;
+        $("#daily-link-text").textContent = dailyLinkText(info);
+        const preview = $("#daily-preview");
+        preview.dataset.pack = info.pack.id;
+        preview.dataset.felt = info.felt.id;
+        $("#daily-preview-label").textContent = "Today's table — " + info.pack.label + " cards on " + info.felt.label.toLowerCase() + " felt";
+        $("#daily-play").hidden = !!result;
+        $("#daily-replay").hidden = !result;
+        $("#daily-result").hidden = !result;
+        $("#daily-copy-msg").textContent = "";
+        if (result) {
+          $("#daily-result-text").textContent =
+            "You " + (result.won ? "won" : "lost") + " today's Daily with a score of " + result.score +
+            " in " + result.turns + (result.turns === 1 ? " turn" : " turns") + ". " +
+            "Today's fact: " + info.fact.fact +
+            (result.startingLabels && result.startingLabels.length === 2
+              ? " Your two known bottom cards were " + result.startingLabels[0] + " and " + result.startingLabels[1] +
+                ", matching " + dailyFactMatchText(info.fact) + " in order."
+              : "") +
+            " Come back tomorrow for Daily #" + (info.number + 1) + ".";
+          $("#daily-share").value = dailyShareText(result);
+        }
+        $("#daily-stats").textContent = dailyState.history.length
+          ? "Day streak: " + dailyState.streak + " · Best score: " + dailyState.best +
+            " · Played: " + dailyState.history.length + " · Won: " + dailyState.wins
+          : "";
+        const list = $("#daily-history");
+        list.innerHTML = "";
+        dailyState.history.slice().reverse().forEach(r => {
+          const li = document.createElement("li");
+          const left = document.createElement("span");
+          left.textContent = "Daily #" + r.number + " · " + formatDailyDate(r.dateKey, { day: "numeric", month: "short", year: "numeric" });
+          const right = document.createElement("span");
+          right.className = "dh-result";
+          right.textContent = (r.won ? "Won" : "Lost") + " with " + r.score + " in " + r.turns + (r.turns === 1 ? " turn" : " turns");
+          li.appendChild(left); li.appendChild(right);
+          list.appendChild(li);
+        });
+        $("#daily-history-empty").hidden = dailyState.history.length > 0;
+        updateDailyButton();
+      }
+      async function startDaily(replay) {
+        const info = dailyInfoFor(dailyDateKey());
+        if (!replay && dailyState.results[info.dateKey]) { renderDailyScreen(); return; }
+        const nm = await askPlayerName("Who's playing?", "Choose the name for today's Daily — it's the name shown at the table.");
+        if (nm === null) return;
+        settings.name = nm;
+        endSession(); // also restores the player's own pack / felt first
+        /* Today's set colours override the player's chosen pack and
+           felt for this game only: only the body attributes change,
+           never settings, and endSession() restores theirs. */
+        document.body.dataset.pack = info.pack.id;
+        document.body.dataset.felt = info.felt.id;
+        const players = [{ name: settings.name, bot: false, conn: null }];
+        info.botNames.forEach(name => players.push({
+          name: name.toLowerCase() === settings.name.trim().toLowerCase() ? name + " (computer)" : name,
+          bot: true, conn: null
+        }));
+        startGameCommon(players, null, "daily", {
+          daily: {
+            dateKey: info.dateKey, number: info.number, fact: info.fact,
+            pack: info.pack, felt: info.felt, digits: info.digits.slice(),
+            turnOrder: info.turnOrder.slice(),
+            replay: !!replay, recorded: false,
+            /* Bottom two (known) cards only — never the top two. */
+            startingLabels: null, startingValues: null
+          }
+        });
+      }
+      /* Called once from endRound() for a scored (non-replay) daily. */
+      function recordDailyResult(winners, scores) {
+        if (!G || !G.daily || G.daily.replay || G.daily.recorded) return;
+        if (dailyState.results[G.daily.dateKey]) { G.daily.recorded = true; return; }
+        G.daily.recorded = true;
+        const result = {
+          dateKey: G.daily.dateKey, number: G.daily.number,
+          won: winners.indexOf(0) >= 0, score: scores[0],
+          turns: (G.turnCounts && G.turnCounts[0]) || 0,
+          startingLabels: G.daily.startingLabels ? G.daily.startingLabels.slice() : null
+        };
+        dailyState.results[result.dateKey] = result;
+        dailyState.history.push(result);
+        const yesterday = dailyDateKey(new Date(dailyKeyToUTC(result.dateKey) - 86400000));
+        dailyState.streak = dailyState.lastDateKey === yesterday ? dailyState.streak + 1 : 1;
+        dailyState.lastDateKey = result.dateKey;
+        dailyState.best = dailyState.best === null ? result.score : Math.min(dailyState.best, result.score);
+        if (result.won) dailyState.wins++;
+        saveDailyState();
+        updateDailyButton();
+      }
+      $("#btn-daily").addEventListener("click", () => { renderDailyScreen(); show("daily"); });
+      $("#daily-play").addEventListener("click", () => startDaily(false));
+      $("#daily-replay").addEventListener("click", () => startDaily(true));
+      $("#daily-copy").addEventListener("click", async () => {
+        const input = $("#daily-share");
+        const msg = $("#daily-copy-msg");
+        try {
+          await navigator.clipboard.writeText(input.value);
+          msg.textContent = "Copied — paste it anywhere to share your result.";
+        } catch (e) {
+          input.focus(); input.select();
+          let ok = false;
+          try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+          msg.textContent = ok ? "Copied — paste it anywhere to share your result."
+                               : "Copy didn't work here — the result above is selected, so copy it manually.";
+        }
+      });
+      updateDailyButton();
+
+      /* ============================================================
          CARDS
          ============================================================ */
       let nextCardId = 1;
@@ -355,7 +1502,27 @@
       /* A truly random seat index: crypto-grade randomness with
          rejection sampling, so every player is exactly equally
          likely — no modulo bias, different every single spin. */
+      /* The one random source for gameplay. In a Daily game it is
+         a mulberry32 generator seeded from the UTC date (see
+         startGameCommon), so every shuffle and every
+         computer-player random choice come out identical for
+         everyone that day. (The Daily has no wheel to seed —
+         its turn order is predefined from the date, above.)
+         Every other game keeps ordinary
+         Math.random(). G is declared below; this is only ever
+         called once a game exists. */
+      function gameRandom() {
+        if (G && G.daily) {
+          G.rngState = (G.rngState + 0x6D2B79F5) >>> 0;
+          let t = G.rngState;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        }
+        return Math.random();
+      }
       function randomIndex(n) {
+        if (G && G.daily) return Math.floor(gameRandom() * n);
         if (window.crypto && crypto.getRandomValues) {
           const a = new Uint32Array(1);
           const limit = Math.floor(4294967296 / n) * n;
@@ -365,7 +1532,7 @@
         return Math.floor(Math.random() * n);
       }
       function shuffle(a) {
-        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(gameRandom() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
         return a;
       }
       function powerOf(card) {
@@ -397,10 +1564,12 @@
       const wait = ms => new Promise(r => setTimeout(r, ms * settings.speed));
       const alive = tok => G && tok === session;
 
-      function startGameCommon(players, code, mode) {
+      function startGameCommon(players, code, mode, opts) {
         session++;
         G = {
           players, code: code || null, mode,
+          daily: (opts && opts.daily) || null,
+          rngState: (opts && opts.daily) ? hashSeed("cambio-daily|" + opts.daily.dateKey + "|game") : 0,
           achDiff: (mode === "local" || mode === "online") ? settings.difficulty : null,
           round: 0, totals: players.map(() => 0), roundWins: players.map(() => 0),
           turnCounts: players.map(() => 0),
@@ -418,7 +1587,9 @@
           pubReveal: null, fx: null, fxSeq: 0,
           firstWinner: null, firstDrawDone: false, firstDraw: null, wheel: null, dealtAt: 0,
           turnOrder: null, turnPos: 0,
-          memoryAid: settings.memoryAid !== false,
+          /* The Daily is the same test for everyone: memory aid off,
+             whatever the player's own setting. */
+          memoryAid: mode === "daily" ? false : settings.memoryAid !== false,
           pending: null, readySet: new Set(), readyResolve: null,
           statusText: "", prompts: {}, busy: false
         };
@@ -428,8 +1599,13 @@
       }
 
       function endSession() {
+        const wasDaily = !!(G && G.daily);
         session++;
         G = null;
+        /* Leaving a Daily game brings the player's own card pack
+           and felt back (the daily colours only ever changed the
+           body attributes, never their settings). */
+        if (wasDaily) applyAppearance();
         $("#score-overlay").classList.remove("open");
         if (typeof cleanupOnline === "function") cleanupOnline();
         lobby = null;
@@ -438,7 +1614,7 @@
       $("#game-quit").addEventListener("click", () => {
         if (C && C.client) { try { C.client.publish(topic(C.code, "join"), JSON.stringify({ kind: "leave", clientId: C.clientId })); } catch (e) {} }
         if (lobby && lobby.client) { try { lobby.client.publish(topic(lobby.code, "lobby"), JSON.stringify({ type: "closed" })); } catch (e) {} }
-        endSession(); show("home");
+        endSession(); updateDailyButton(); show("home");
       });
       $("#btn-play").addEventListener("click", () => {
         applyAppearance();
@@ -474,9 +1650,12 @@
         return (G.prompts && G.prompts[i]) || G.statusText;
       }
 
-      /* ---------- wheel spinner: full turn order (EVERY game) ----------
+      /* ---------- wheel spinner: full turn order (every NON-Daily game) ----------
          There is no draw-a-card to go first any more — in practice
-         or online. A traditional coloured wheel with every player's
+         or online. (The Daily skips the wheel entirely: its turn
+         order is predefined from the date seed, stated on the
+         Daily intro, and play goes straight into dealing.)
+         A traditional coloured wheel with every player's
          name on it spins for 1st place; that player is removed from
          the wheel, the rest spin again for 2nd, and so on until the
          full turn order is decided. Every pick uses randomIndex()
@@ -544,13 +1723,25 @@
         await new Promise(r => setTimeout(r, 2400)); // hold the finished order on screen to read it
         G.wheel = null;
       }
-      /* Backwards-compatible name — all games now use the order wheel. */
+      /* Backwards-compatible name — all non-Daily games use the order wheel. */
       async function runFirstPlayerWheel(tok) { return runTurnOrderWheel(tok); }
 
       /* ---------- round setup ---------- */
       async function newRound(tok) {
         G.round++;
-        if (G.round === 1 && !G.firstDrawDone) {
+        if (G.round === 1 && G.daily) {
+          /* Daily: no wheel screen or animation at all. The turn
+             order was predefined from the date seed on the intro
+             screen (dailyTurnOrder); adopt it as-is and go
+             straight into dealing and the peek below. */
+          G.turnOrder = (G.daily.turnOrder && G.daily.turnOrder.length === G.players.length)
+            ? G.daily.turnOrder.slice()
+            : G.players.map((p, i) => i);
+          G.turnPos = 0;
+          G.firstWinner = G.turnOrder[0];
+          G.firstDrawDone = true;
+          G.wheel = null;
+        } else if (G.round === 1 && !G.firstDrawDone) {
           await runTurnOrderWheel(tok);
           if (!alive(tok)) return;
         }
@@ -572,7 +1763,41 @@
         G.readySet = new Set();
         for (const p of G.players) {
           p.out = false; // anyone who went out last round rejoins with 4 fresh cards
-          p.hand = [G.deck.pop(), G.deck.pop(), G.deck.pop(), G.deck.pop()];
+          if (G.daily && G.round === 1 && p === G.players[0]) {
+            /* Daily starting hand — slots are [top-left, top-right,
+               bottom-left, bottom-right], and the bottom two are
+               the ONLY known cards (the peek below shows slots 2
+               and 3, and memory is seeded with exactly those).
+               So the fun fact lives there and nowhere else:
+               bottom-left is worth the first of today's two
+               fact digits (a two-digit number, or a year's last
+               two digits), bottom-right the second
+               (0 = Joker worth 0, 1 = Ace worth 1, 2–9 that
+               number card). The two cards are picked BY RANK
+               (JOKER / A / 2–9), so face cards are ignored for
+               the fact digits and a Jack, Queen or King can
+               never serve as a known bottom card (nor can a
+               10). Those two cards are taken
+               out of the seeded shuffled deck first (first match
+               for each digit, in deck order, so a repeated digit
+               or a 0 can never be dealt away), then the top two
+               are dealt as normal off the top of the same deck
+               and stay unknown — they are not recorded, described
+               or revealed anywhere. Still one ordinary 54-card
+               deck — no duplicates — identical for everyone today. */
+            const known = G.daily.digits.map(d => {
+              const rank = d === 0 ? "JOKER" : d === 1 ? "A" : String(d);
+              const at = G.deck.findIndex(c => c.rank === rank);
+              return at >= 0 ? G.deck.splice(at, 1)[0] : G.deck.pop();
+            });
+            p.hand = [G.deck.pop(), G.deck.pop(), known[0], known[1]];
+            /* Record the known bottom two only, for the result
+               screen — never the unknown top two. */
+            G.daily.startingLabels = [cardLabel(p.hand[2]), cardLabel(p.hand[3])];
+            G.daily.startingValues = [p.hand[2].value, p.hand[3].value];
+          } else {
+            p.hand = [G.deck.pop(), G.deck.pop(), G.deck.pop(), G.deck.pop()];
+          }
           p.memory = new Set([p.hand[2].id, p.hand[3].id]); // the two nearest cards
           p.spy = new Set();
         }
@@ -588,7 +1813,7 @@
         }
         G.turn = G.starter;
         G.phase = "peek";
-        announce("Round " + G.round + ": everyone is memorising their two nearest cards.", null);
+        announce((G.daily ? "Daily #" + G.daily.number : "Round " + G.round) + ": everyone is memorising their two nearest cards.", null);
         G.players.forEach((p, i) => { if (!p.bot) G.prompts[i] = "Memorise your two nearest cards (bottom row), " + p.name + "."; });
         render();
         // wait until every human player is ready
@@ -943,7 +2168,7 @@
         // swap into an unknown slot to learn the card that flips
         // face up onto the pile.
         const unkSlotR = randomSlot(p, card => !knowsCard(p, card));
-        if (unkSlotR >= 0 && G.drawn.value <= 6 && Math.random() < diffCfg().learnChance) slot = unkSlotR;
+        if (unkSlotR >= 0 && G.drawn.value <= 6 && gameRandom() < diffCfg().learnChance) slot = unkSlotR;
         if (isRedKing(G.drawn) && slot < 0) slot = safeBotDiscardSlot(p, -1); // never throw away a drawn red King
         if (slot >= 0) slot = safeBotDiscardSlot(p, slot); // and never swap a red King out either
         let discarded;
@@ -1600,7 +2825,7 @@
               }
             }
             if (tp >= 0) {
-              if (Math.random() < cfg.snapChance) {
+              if (gameRandom() < cfg.snapChance) {
                 let attemptSlot = slot;
                 // No blind guessing at any level: a bot only ever
                 // snaps when it believes it knows a matching card.
@@ -1611,7 +2836,7 @@
                 // card next to it instead. Easy mixes up the
                 // position on about 1 in 5 of its snap attempts,
                 // Moderate on about 1 in 10, Hard never.
-                if (cfg.misrememberChance && Math.random() < cfg.misrememberChance) {
+                if (cfg.misrememberChance && gameRandom() < cfg.misrememberChance) {
                   const hand = G.players[tp].hand;
                   const neighbours = [slot - 1, slot + 1].filter(s =>
                     s >= 0 && s < hand.length && hand[s] &&
@@ -1622,7 +2847,7 @@
                     // not a mistake — the bot would just snap it
                     !(hand[s].rank === target.rank && knowsCard(p, hand[s]))
                   );
-                  if (neighbours.length) attemptSlot = neighbours[Math.floor(Math.random() * neighbours.length)];
+                  if (neighbours.length) attemptSlot = neighbours[Math.floor(gameRandom() * neighbours.length)];
                 }
                 handleSnapAttempt(i, tp, attemptSlot);
               } else if (triesLeft > 1) {
@@ -1635,7 +2860,7 @@
             // No known match = no snap. Bots never pick a random
             // card and hope — if they have forgotten a card
             // entirely (botForget), they simply don't try.
-          }, (cfg.snapDelayMin + Math.random() * cfg.snapDelayVar) * settings.speed);
+          }, (cfg.snapDelayMin + gameRandom() * cfg.snapDelayVar) * settings.speed);
       }
 
       function snapWindow(tok) {
@@ -1694,7 +2919,10 @@
         moderate: { snapChance: 0.95, snapDelayMin: 480, snapDelayVar: 670,  misrememberChance: 0.10, forget: 0.04, cambioMax: 5, cambioChance: 0.9,  takeMax: 5, takeChance: 0.9,  gambleMax: 3, rogueBonus: 1, learnChance: 0.85 },
         hard:     { snapChance: 1,    snapDelayMin: 220, snapDelayVar: 380,  misrememberChance: 0,    forget: 0,    cambioMax: 4, cambioChance: 0.95, takeMax: 9, takeChance: 0.95, gambleMax: 4, rogueBonus: 1, learnChance: 1 }
       };
-      function diffCfg() { return DIFF_LEVELS[settings.difficulty] || DIFF_LEVELS.easy; }
+      /* The Daily always plays at Moderate, whatever difficulty
+         the player has chosen for practice / hosted games. */
+      function effectiveDifficulty() { return (G && G.daily) ? "moderate" : settings.difficulty; }
+      function diffCfg() { return DIFF_LEVELS[effectiveDifficulty()] || DIFF_LEVELS.easy; }
       /* A bot's knowledge of a card, wherever it currently sits:
          its own remembered cards (memory) plus cards it has seen in
          other hands (spy). Because both are keyed by card id, the
@@ -1720,8 +2948,8 @@
       function botForget(p) {
         const f = diffCfg().forget;
         if (!f) return;
-        for (const id of Array.from(p.memory)) if (Math.random() < f) p.memory.delete(id);
-        for (const id of Array.from(p.spy)) if (Math.random() < f) p.spy.delete(id);
+        for (const id of Array.from(p.memory)) if (gameRandom() < f) p.memory.delete(id);
+        for (const id of Array.from(p.spy)) if (gameRandom() < f) p.spy.delete(id);
       }
       /* Something the whole table saw: a card taken openly from the
          discard pile, or a card turned over by a failed snap. Record
@@ -1768,7 +2996,7 @@
       }
       function randomSlot(p, filter) {
         const idxs = p.hand.map((c, i) => (c && (!filter || filter(c, i)) ? i : -1)).filter(i => i >= 0);
-        return idxs.length ? idxs[Math.floor(Math.random() * idxs.length)] : -1;
+        return idxs.length ? idxs[Math.floor(gameRandom() * idxs.length)] : -1;
       }
 
       async function botTurn(tok, idx) {
@@ -1800,7 +3028,7 @@
           const fewestOther = Math.min.apply(null, G.players.filter((q, qi) => qi !== idx).map(q => q.hand.filter(Boolean).length));
           if (myCount + 2 <= fewestOther) cambioMax += cfg.rogueBonus || 0;
         }
-        if (G.cambioCaller === null && allKnown && sum <= cambioMax && Math.random() < cfg.cambioChance) {
+        if (G.cambioCaller === null && allKnown && sum <= cambioMax && gameRandom() < cfg.cambioChance) {
           callCambio(idx);
           await wait(1050);
           return;
@@ -1840,7 +3068,7 @@
            most of the time but less consistently. */
         const wantLearn = !!(G.turnCounts && G.turnCounts[idx] <= 2) &&
           p.hand.some(c => c && !knowsCard(p, c)) &&
-          Math.random() < cfg.learnChance;
+          gameRandom() < cfg.learnChance;
 
         // Bots will take the top discard when it's clearly good for them —
         // it's public, but a low card is worth the risk of being snapped.
@@ -1856,7 +3084,7 @@
         }
         if (takeSlot >= 0) takeSlot = safeBotDiscardSlot(p, takeSlot); // never swap out a red King
         let c;
-        if (topDisc && takeSlot >= 0 && topDisc.value <= cfg.takeMax && Math.random() < cfg.takeChance) {
+        if (topDisc && takeSlot >= 0 && topDisc.value <= cfg.takeMax && gameRandom() < cfg.takeChance) {
           c = G.discard.pop();
           G.drawn = c; G.drawnFrom = "discard";
           announce(p.name + " picks up the " + cardLabel(c) + " from the discard pile — everyone saw it.", null);
@@ -1944,8 +3172,8 @@
         const p = G.players[idx];
         if (p.out) return; // went out during the snap window — the power goes unused
         const cfg = diffCfg();
-        const hard = settings.difficulty === "hard";
-        const moderate = settings.difficulty === "moderate";
+        const hard = effectiveDifficulty() === "hard";
+        const moderate = effectiveDifficulty() === "moderate";
         const immune = tp => (G.cambioCaller !== null && tp === G.cambioCaller) || !!G.players[tp].out;
         const others = G.players.map((q, i) => i).filter(i => i !== idx && !immune(i));
         // A card in an opponent's hand that this bot KNOWS is low —
@@ -2026,7 +3254,7 @@
              be unknown to it again and get looked at once more. */
           const ownFirstChance = hard ? 1 : moderate ? 0.85 : 0.7;
           const ownUnknown = randomSlot(p, c => !knowsCard(p, c));
-          if (ownUnknown >= 0 && Math.random() < ownFirstChance) {
+          if (ownUnknown >= 0 && gameRandom() < ownFirstChance) {
             p.memory.add(p.hand[ownUnknown].id);
             setFx("look", { p: idx, slot: ownUnknown }, null, 2400);
             announce(p.name + " uses the Queen to look at one of their own cards.", null);
@@ -2085,8 +3313,8 @@
             // does it and checks the threat player first.
             let low = null;
             if (hard) low = knownLowTargetFrom(threatIdx, 2) || knownLowTarget(2);
-            else if (moderate) low = Math.random() < 0.75 ? knownLowTarget(2) : null;
-            else low = Math.random() < 0.6 ? knownLowTarget(1) : null;
+            else if (moderate) low = gameRandom() < 0.75 ? knownLowTarget(2) : null;
+            else low = gameRandom() < 0.6 ? knownLowTarget(1) : null;
             const beneficialOwn = !!(low && worst && low.card.value < worst.card.value);
             /* The swap does NOT have to involve this bot's own
                cards: a known opponent-versus-opponent swap (one
@@ -2120,7 +3348,7 @@
                 announce(p.name + " uses the Jack to swap one of their cards with one of " + G.players[threatIdx].name + "'s.", null);
               }
             } else if (mySlot >= 0) {
-              const oi = others[Math.floor(Math.random() * others.length)];
+              const oi = others[Math.floor(gameRandom() * others.length)];
               const ts = randomSlot(G.players[oi], () => true);
               if (ts >= 0) {
                 swapTwoCards(idx, mySlot, oi, ts);
@@ -2135,7 +3363,7 @@
             // than wasting the look on one they already know — that
             // was the old Moderate behaviour, and Easy matches it.
             // Hard looks at the threat player (fewest cards) first.
-            let oi = others[Math.floor(Math.random() * others.length)];
+            let oi = others[Math.floor(gameRandom() * others.length)];
             let ts = -1;
             const lookOrder = hard && threatIdx >= 0 ? [threatIdx].concat(others.filter(o => o !== threatIdx)) : others;
             for (const cand of lookOrder) { const s = randomSlot(G.players[cand], c => !knowsCard(p, c)); if (s >= 0) { oi = cand; ts = s; break; } }
@@ -2192,11 +3420,11 @@
                   swapTwoCards(idx, worst.slot, low.p, low.slot);
                   setFx("swap", { p: idx, slot: worst.slot }, { p: low.p, slot: low.slot }, 1600);
                   announce(p.name + " uses the King to swap one of their cards with one of " + G.players[low.p].name + "'s.", null);
-                } else if (Math.random() < (headsUp ? 0.5 : 1)) {
+                } else if (gameRandom() < (headsUp ? 0.5 : 1)) {
                   // 3+ players: always swaps after the look.
                   // One-versus-one: a coin-flip gamble — it may
                   // choose not to swap at all.
-                  const oi2 = others[Math.floor(Math.random() * others.length)];
+                  const oi2 = others[Math.floor(gameRandom() * others.length)];
                   const ts2 = randomSlot(G.players[oi2], () => true);
                   if (ts2 >= 0) {
                     swapTwoCards(idx, worst.slot, oi2, ts2);
@@ -2204,10 +3432,10 @@
                     announce(p.name + " uses the King to swap one of their cards with one of " + G.players[oi2].name + "'s.", null);
                   }
                 }
-              } else if (worst && Math.random() < (headsUp ? 0.5 : 1)) {
+              } else if (worst && gameRandom() < (headsUp ? 0.5 : 1)) {
                 // Same rule for Easy: always swaps after the look
                 // at 3+ tables, optional gamble in one-versus-one.
-                const oi2 = others[Math.floor(Math.random() * others.length)];
+                const oi2 = others[Math.floor(gameRandom() * others.length)];
                 const ts2 = randomSlot(G.players[oi2], () => true);
                 if (ts2 >= 0) {
                   swapTwoCards(idx, worst.slot, oi2, ts2);
@@ -2221,7 +3449,7 @@
                    its fallback card against a random opponent. In
                    one-versus-one this branch never runs: skipping
                    the swap is allowed there. */
-                const oi2 = others[Math.floor(Math.random() * others.length)];
+                const oi2 = others[Math.floor(gameRandom() * others.length)];
                 const ts2 = randomSlot(G.players[oi2], () => true);
                 if (ts2 >= 0) {
                   swapTwoCards(idx, kingFallbackSlot, oi2, ts2);
@@ -2247,7 +3475,7 @@
          to back builds a streak at the difficulty the game was
          started on (in online games, the difficulty the host set
          for the table), and losing a round resets that difficulty's
-         streak. Tracked for this visit only — the page keeps no
+         streak. Tracked on this device only — the page keeps no
          storage between visits, so the list starts greyed out
          again on a fresh load.
          When an achievement is newly earned, ACH.hasNew is set and
@@ -2450,6 +3678,7 @@
           }
         }
         winners.forEach(i => { G.roundWins[i] = (G.roundWins[i] || 0) + 1; });
+        recordDailyResult(winners, scores); // no-op outside a scored Daily
         trackAchievements(winners, scores, counts);
         // Leaderboard order, first to last: lowest score first; ties
         // broken by most cards remaining, then by not being the
@@ -2572,13 +3801,24 @@
 
       function showScoreModal(data, canControl) {
         const winnerNames = data.winners.map(i => data.players[i].name).join(" and ");
-        $("#score-title").textContent = data.winners.length > 1
-          ? "Round " + data.round + " — shared by " + winnerNames
-          : "Round " + data.round + " — " + winnerNames + " wins";
+        const daily = (G && G.daily) ? G.daily : null;
+        $("#score-title").textContent = daily
+          ? "Daily #" + daily.number + " — " + (data.winners.indexOf(0) >= 0 ? "you win" : winnerNames + " wins")
+          : data.winners.length > 1
+            ? "Round " + data.round + " — shared by " + winnerNames
+            : "Round " + data.round + " — " + winnerNames + " wins";
         $("#score-sub").textContent =
           (data.cambioCaller !== null && data.cambioCaller !== undefined
             ? data.players[data.cambioCaller].name + " called Cambio. "
-            : "") + (data.tieNote || "");
+            : "") + (data.tieNote || "") +
+          (daily
+            ? " Today's fact: " + daily.fact.fact +
+              (daily.startingLabels && daily.startingLabels.length === 2
+                ? " Your two known bottom cards were " + daily.startingLabels[0] + " and " + daily.startingLabels[1] +
+                  ", matching " + dailyFactMatchText(daily.fact) + " in order."
+                : "") +
+              (daily.replay ? " Practice replay — this result doesn't count." : "")
+            : "");
         const body = $("#score-body"); body.innerHTML = "";
         const order = (data.ranking && data.ranking.length) ? data.ranking : data.players.map((p, i) => i);
         order.forEach((i, pos) => {
@@ -2592,7 +3832,7 @@
           tr.appendChild(td0); tr.appendChild(td1); tr.appendChild(td3); tr.appendChild(td4);
           body.appendChild(tr);
         });
-        $("#score-next").textContent = "Next round";
+        $("#score-next").textContent = daily ? "Daily result" : "Next round";
         $("#score-btns").style.display = canControl ? "" : "none";
         $("#score-wait").hidden = !!canControl;
         setTimeout(() => $("#score-overlay").classList.add("open"), 700);
@@ -2601,9 +3841,10 @@
       $("#score-next").addEventListener("click", () => {
         $("#score-overlay").classList.remove("open");
         if (!G) return;
+        if (G.daily) { endSession(); renderDailyScreen(); show("daily"); return; }
         newRound(session);
       });
-      $("#score-home").addEventListener("click", () => { endSession(); show("home"); });
+      $("#score-home").addEventListener("click", () => { endSession(); updateDailyButton(); show("home"); });
 
       /* ---------- Winner fireworks around the scoreboard ----------
          When the final scoreboard pops up, bursts go off around
@@ -3203,7 +4444,9 @@
             orderNames: (G.wheel.order || []).map(i => G.players[i].name)
           }
         });
-        $("#round-label").textContent = "Round " + G.round + (G.code ? " · Table " + G.code : "");
+        $("#round-label").textContent = G.daily
+          ? "Daily #" + G.daily.number + (G.daily.replay ? " · practice replay" : "")
+          : "Round " + G.round + (G.code ? " · Table " + G.code : "");
         $("#memory-chip").textContent = "Memory aid: " + (G.memoryAid === false ? "Off" : "On");
         $("#you-name").textContent = "";
         (function(){

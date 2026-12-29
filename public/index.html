@@ -70,6 +70,10 @@
           <p>The memory card game of low scores, sneaky swaps and well-timed calls. Play practice games against computer opponents and chase the lowest score.</p>
         </div>
         <nav class="menu" aria-label="Main menu">
+          <button class="menu-btn daily" id="btn-daily">
+            <span class="ic">★</span>
+            <span><b>Daily Cambio</b><span id="daily-btn-sub">Today's challenge — same deal for everyone</span></span>
+          </button>
           <button class="menu-btn primary" id="btn-play">
             <span class="ic">▶</span>
             <span><b>Play</b><span>Quick practice game against computer players</span></span>
@@ -103,6 +107,48 @@
         <div class="ad-slot ad-slot-home" data-ad-slot="home-banner" role="complementary" aria-label="Advertisement">
           <span class="ad-label">Advertisement</span>
           <span class="ad-note">Ad space — ads will appear here once approved</span>
+        </div>
+      </section>
+
+      <!-- ================= DAILY CAMBIO ================= -->
+      <section class="view" id="view-daily">
+        <button class="backlink" data-back="home">← Back</button>
+        <div class="panel">
+          <h2 id="daily-title">Daily Cambio</h2>
+          <p class="lede" id="daily-date"></p>
+          <p class="lede">One scored game a day against 3 computer players (Moderate, memory aid off). Everyone who plays today faces the same three named opponents and gets the exact same starting hands, the same draw pile and the same table colours — so scores can be compared fairly.</p>
+          <p class="lede" id="daily-turn-order"></p>
+          <div class="daily-fact">
+            <span class="daily-fact-num" id="daily-fact-num"></span>
+            <p id="daily-fact-text"></p>
+            <p class="daily-link" id="daily-link-text"></p>
+          </div>
+          <div class="appearance-preview pv-pack pv-felt" id="daily-preview" aria-label="Preview of today's card pack on today's felt colour">
+            <div class="ap-label" id="daily-preview-label">Today's table</div>
+            <div class="ap-cards">
+              <div class="card back"></div>
+              <div class="card red"><span class="corner">A</span><span class="big">♥</span></div>
+              <div class="card"><span class="corner">K</span><span class="big">♠</span></div>
+              <div class="card joker"><span class="corner">★</span><span class="big">★</span></div>
+            </div>
+          </div>
+          <div class="daily-result-box" id="daily-result" hidden>
+            <p id="daily-result-text"></p>
+            <div class="daily-share-row">
+              <textarea id="daily-share" rows="2" readonly aria-label="Your shareable daily result"></textarea>
+              <button class="btn gold" id="daily-copy" type="button">Copy result</button>
+            </div>
+            <p class="ok" id="daily-copy-msg" aria-live="polite"></p>
+          </div>
+          <div class="btn-row">
+            <button class="btn gold" id="daily-play">Play today's Daily</button>
+            <button class="btn" id="daily-replay" hidden>Replay for practice (won't count)</button>
+          </div>
+          <p class="daily-stats" id="daily-stats"></p>
+          <h3 style="font-size:21px;margin-top:14px">Your daily history</h3>
+          <ul class="daily-history" id="daily-history"></ul>
+          <p class="hint" id="daily-history-empty">No daily played yet on this device.</p>
+          <p class="hint">Your streak and history are kept on this device only — no account, no sign-up, and nothing is sent to a server. A new daily starts at midnight UTC, and your usual card pack and felt come back after the daily game.</p>
         </div>
       </section>
 
@@ -440,6 +486,7 @@
         <a class="foot-link" style="text-decoration:none;display:inline-flex;align-items:center" href="/updates">Updates</a>
         <a class="foot-link" style="text-decoration:none;display:inline-flex;align-items:center" href="/contact">Contact</a>
         <a class="foot-link" style="text-decoration:none;display:inline-flex;align-items:center" href="/privacy">Privacy</a>
+      
       </nav>
       <p>Cambio — the free online card game. For players aged 13+.</p>
     </footer>

@@ -51,6 +51,10 @@
       .wrap { max-width: 880px; margin: 0 auto; padding: 20px 16px 48px; }
       .view { display: none; }
       .view.active { display: block; }
+      /* The hidden attribute must win over component display rules
+         (e.g. .btn is inline-flex, which would otherwise keep a
+         hidden Daily Play / Replay button on screen). */
+      [hidden] { display: none !important; }
 
       /* ---------- Home ---------- */
       .hero { text-align: center; padding: 28px 0 8px; }
@@ -74,6 +78,12 @@
       }
       .menu-btn.primary { background: var(--felt); border-color: var(--felt-deep); color: #fff; }
       .menu-btn.primary .ic { background: rgba(255,255,255,.16); }
+      /* Daily Cambio sits at the top of the menu in solid gold —
+         the game's existing gold accent — so it is the first
+         thing a player sees and taps before a normal session. */
+      .menu-btn.daily { background: var(--gold); border-color: #c1912a; color: #231a02; }
+      .menu-btn.daily .ic { background: rgba(35,26,2,.16); color: #231a02; }
+      .menu-btn.daily span span { opacity: .82; }
       /* A newly earned achievement is waiting to be seen: the home
          Achievements button gets a gold outline (an outline, so the
          menu layout never shifts) until the player opens the
@@ -102,6 +112,37 @@
       .ach-item.locked .medal { filter: grayscale(1); }
       .ach-item.done { border-color: var(--accent); }
       .ach-item.done .medal { background: var(--accent); border-color: var(--accent); color: #241a02; }
+
+      /* ---------- Daily Cambio ---------- */
+      .daily-fact {
+        background: var(--bg); border: 1px solid var(--accent); border-radius: 14px;
+        padding: 16px 18px; margin: 16px 0 4px;
+      }
+      .daily-fact .daily-fact-num {
+        font-family: "DM Serif Display", Georgia, serif; font-size: 40px; line-height: 1;
+        color: var(--accent-ink); display: block; margin-bottom: 6px;
+      }
+      .daily-fact p { margin: 0; line-height: 1.55; }
+      .daily-fact .daily-link { margin-top: 10px; font-weight: 700; }
+      .daily-stats { font-weight: 700; margin: 18px 0 6px; }
+      .daily-history { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+      .daily-history li {
+        display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+        border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; background: var(--bg);
+        font-size: 14.5px;
+      }
+      .daily-history .dh-result { font-weight: 700; }
+      .daily-share-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+      .daily-share-row textarea {
+        flex: 1 1 220px; width: auto; font: inherit; font-weight: 700; resize: none;
+        padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+        background: var(--bg); color: var(--ink); line-height: 1.45;
+      }
+      .daily-result-box {
+        background: var(--bg); border: 1px solid var(--accent); border-radius: 14px;
+        padding: 16px 18px; margin-top: 16px;
+      }
+      .daily-result-box p { margin: 0; line-height: 1.55; }
 
       /* ---------- Panels / forms ---------- */
       .panel {
@@ -185,6 +226,7 @@
 
       /* Card packs & felt colours — chosen in Settings, applied to this
          player's own screen in practice and multiplayer alike. */
+      body[data-pack="classic"], .pv-pack[data-pack="classic"] { --card-face: #fffdf7; --card-ink: #1c1c22; --card-red: #b3272d; --card-border: #b9b3a4; --card-back: #7c2128; --card-back-line: rgba(227,179,65,.25); --card-back-border: #5d161c; --joker-face: #fdf3d0; }
       body[data-pack="midnight"], .pv-pack[data-pack="midnight"] { --card-face: #232d3d; --card-ink: #f4ecd2; --card-red: #ff8a75; --card-border: #4a5a74; --card-back: #101f38; --card-back-line: rgba(180,200,235,.28); --card-back-border: #0a1626; --joker-face: #3a3320; }
       body[data-pack="vintage"], .pv-pack[data-pack="vintage"] { --card-face: #f3e5c0; --card-ink: #3a2a18; --card-red: #9c2b23; --card-border: #b49b62; --card-back: #5a3d22; --card-back-line: rgba(243,229,192,.30); --card-back-border: #3d2812; --joker-face: #ffe9a8; }
       body[data-pack="berry"], .pv-pack[data-pack="berry"] { --card-face: #fdf0f3; --card-ink: #2b1620; --card-red: #c21847; --card-border: #d9a7b5; --card-back: #6d1a3a; --card-back-line: rgba(255,205,220,.28); --card-back-border: #470f26; --joker-face: #ffe3ee; }
@@ -194,6 +236,7 @@
       body[data-pack="slate"], .pv-pack[data-pack="slate"] { --card-face: #eceff1; --card-ink: #16181a; --card-red: #8f1d22; --card-border: #8d979e; --card-back: #22262a; --card-back-line: rgba(230,238,242,.25); --card-back-border: #0c0e10; --joker-face: #f2e3b3; }
       body[data-pack="imperial"], .pv-pack[data-pack="imperial"] { --card-face: #1c1a17; --card-ink: #e9c46a; --card-red: #e07856; --card-border: #8a6d2f; --card-back: #0d0b09; --card-back-line: rgba(227,179,65,.35); --card-back-border: #000000; --joker-face: #2e2410; }
       body[data-pack="citrus"], .pv-pack[data-pack="citrus"] { --card-face: #fbfbe8; --card-ink: #23260f; --card-red: #c8500f; --card-border: #b9bd7a; --card-back: #5f6b16; --card-back-line: rgba(245,248,200,.32); --card-back-border: #3d460c; --joker-face: #fdf3a0; }
+      body[data-felt="green"], .pv-felt[data-felt="green"] { --felt: #0d4a2a; --felt-deep: #08331c; --felt-mid: #146638; }
       body[data-felt="blue"], .pv-felt[data-felt="blue"] { --felt: #0b3a5c; --felt-deep: #062740; --felt-mid: #12598c; }
       body[data-felt="burgundy"], .pv-felt[data-felt="burgundy"] { --felt: #5c1220; --felt-deep: #3d0b15; --felt-mid: #7e1c2e; }
       body[data-felt="charcoal"], .pv-felt[data-felt="charcoal"] { --felt: #333a37; --felt-deep: #1f2422; --felt-mid: #49534e; }
