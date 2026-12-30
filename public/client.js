@@ -1718,7 +1718,7 @@
          itself is left untouched and returns afterwards. Pace
          only stretches timers; Daily bot decisions are seeded
          and predetermined, so determinism is unaffected. */
-      function effectiveSpeed() { return (G && G.daily) ? 1.35 : settings.speed; }
+      function effectiveSpeed() { return (G && (G.daily || G.tutorial)) ? 1.35 : settings.speed; }
       const wait = ms => new Promise(r => setTimeout(r, ms * effectiveSpeed()));
       const alive = tok => G && tok === session;
 
@@ -1762,6 +1762,13 @@
 
       function endSession() {
         const wasDaily = !!(G && G.daily);
+        if (G && G.tutorial) {
+          if (tutorialSavedState() !== "completed") saveTutorialState("skipped");
+          tutorialExpect = null; tutorialTarget = null; localSnapPick = null;
+          const hint = $("#tutorial-hint"); if (hint) hint.hidden = true;
+          const exitBtn = $("#tutorial-exit"); if (exitBtn) exitBtn.hidden = true;
+          const done = $("#tutorial-done-overlay"); if (done) done.classList.remove("open");
+        }
         session++;
         G = null;
         /* Leaving a Daily game brings the player's own card pack
@@ -1994,6 +2001,7 @@
         if (humans.every(i => G.readySet.has(i))) { const r = G.readyResolve; G.readyResolve = null; r(); }
       }
       function submitReady(idx) {
+        if (G && G.tutorial) { tutorialAction({ type: "ready" }); return; }
         if (!G || G.phase !== "peek") return;
         G.readySet.add(idx);
         render();
@@ -2005,6 +2013,7 @@
       function act(idx) { return new Promise(res => { G.pending = { idx, res }; }); }
       function submitAction(idx, a) {
         if (!G || !a) return;
+        if (G.tutorial) { tutorialAction(a); return; }
         if (a.type === "ready") { submitReady(idx); return; }
         /* Use power is pressable from the moment a power card is
            discarded — pressing it during the snap window ends
@@ -2648,7 +2657,7 @@
         return false;
       }
       function freeSnapAvailableFor(idx) {
-        if (!G || !G.discard.length) return false;
+        if (!G || G.tutorial || !G.discard.length) return false;
         if (G.players[idx] && G.players[idx].out) return false;
         if (G.phase === "snap") return false;
         const ok = ["chooseSource", "chooseSwap", "bot", "idle", "powerReady", "powerTarget"];
@@ -4356,6 +4365,7 @@
 
       function localCanTap(pIdx, slot) {
         if (!G) return false;
+        if (G.tutorial) return false;
         if (G.freeSnapPendingGive && G.freeSnapPendingGive.idx === 0) return pIdx === 0;
         if (G.phase === "snap") {
           if (!G.snap) return false;
@@ -4398,6 +4408,7 @@
       }
       function localCardAction(pIdx, slot) {
         if (!G) return;
+        if (G.tutorial) { tutorialAction({ type: "card", p: pIdx, slot }); return; }
         if (G.freeSnapPendingGive && G.freeSnapPendingGive.idx === 0 && pIdx === 0) { submitAction(0, { type: "give", slot }); return; }
         if (G.phase === "snap") {
           if (G.snap && G.snap.pendingGive && G.snap.pendingGive.idx === 0) { submitAction(0, { type: "give", slot }); return; }
@@ -4789,10 +4800,12 @@
             orderNames: (G.wheel.order || []).map(i => G.players[i].name)
           }
         });
-        $("#round-label").textContent = G.daily
+        $("#round-label").textContent = G.tutorial
+          ? "Tutorial"
+          : G.daily
           ? "Daily #" + G.daily.number + (G.daily.replay ? " · practice replay" : "")
           : "Round " + G.round + (G.code ? " · Table " + G.code : "");
-        $("#memory-chip").textContent = "Memory aid: " + (G.memoryAid === false ? "Off" : "On");
+        $("#memory-chip").textContent = G.tutorial ? "Tutorial · 3–4 mins" : "Memory aid: " + (G.memoryAid === false ? "Off" : "On");
         $("#you-name").textContent = "";
         (function(){
           const ord = (G.turnOrder && G.turnOrder.length) ? G.turnOrder : G.players.map((p, i) => i);
@@ -5007,7 +5020,7 @@
         const btns = [];
         if (G.phase === "peek") {
           if (G.readySet.has(0)) btns.push({ label: "Waiting for the other players…", disabled: true });
-          else btns.push({ label: "Got it — start round " + G.round, cls: "gold", fn: () => submitReady(0) });
+          else btns.push({ label: G.tutorial ? "Got it — let's play" : "Got it — start round " + G.round, cls: "gold", fn: () => submitReady(0) });
         } else if (G.turn === 0 && G.phase === "chooseSwap") {
           if (G.drawnFrom === "deck" && G.players[0].hand.filter(Boolean).length === 0) {
             /* 0 cards, draw-pile pickup: the drawn card is your
@@ -5018,8 +5031,498 @@
           } else if (G.drawnFrom === "deck") btns.push({ label: "Put it straight on the discard pile", cls: "gold", fn: () => submitAction(0, { type: "discard" }) });
         }
         setControls(btns);
+        applyTutorialHighlight();
         broadcast();
       }
+
+
+      /* ============================================================
+         TUTORIAL — a guided first game against Maya and Leo.
+         The deal and every computer move are scripted so each
+         lesson really happens, and every forced move is the play
+         an experienced player would make (swap a low card into
+         an UNKNOWN slot to learn a card, snap a known card when
+         its rank lands, give away your known worst card, and so
+         on). Hints are one or two short sentences in a small
+         pop-up on the felt: OK dismisses it, then the card or
+         button to tap pulses gold. Wrong taps just nudge.
+         No power timer while learning, Exit throughout, and the
+         tutorial never touches achievements, the Daily, or any
+         setting. On the live site, whether the "New to Cambio?"
+         pop-up has been dismissed / skipped / completed is
+         remembered on the device (localStorage), so returning
+         players are not nagged; the Tutorial buttons on the
+         home menu and in How to Play always replay it.
+         ============================================================ */
+      const TUTORIAL_KEY = "cambio-tutorial-v1";
+      let tutorialMemoryState = null;
+      let tutorialExpect = null;   // { kind, p, slot, resolve }
+      let tutorialTarget = null;   // { kind, p, slot } to pulse gold
+      let tutorialHintResolve = null;
+      function tutorialSavedState() {
+        try { return window.localStorage.getItem(TUTORIAL_KEY) || tutorialMemoryState; }
+        catch (e) { return tutorialMemoryState; }
+      }
+      function saveTutorialState(state) {
+        tutorialMemoryState = state;
+        try { window.localStorage.setItem(TUTORIAL_KEY, state); } catch (e) { /* kept for this visit */ }
+      }
+      function tutorialActive() { return !!(G && G.tutorial); }
+
+      /* The gold pulse on exactly what to tap next. Re-applied
+         after every render, since render rebuilds the table. */
+      function applyTutorialHighlight() {
+        document.querySelectorAll(".tutorial-target").forEach(el => el.classList.remove("tutorial-target"));
+        if (!tutorialActive() || !tutorialTarget) return;
+        const t = tutorialTarget;
+        let el = null;
+        if (t.kind === "deck") el = document.querySelector("#deck-pile .card");
+        else if (t.kind === "discard") el = document.querySelector("#discard-pile .card");
+        else if (t.kind === "cambio") el = document.querySelector("#you-left button");
+        else if (t.kind === "power") el = document.querySelector("#you-right button");
+        else if (t.kind === "controls") el = document.querySelector("#controls button");
+        else if (t.kind === "card") {
+          if (t.p === 0) el = document.querySelectorAll("#you-hand .card")[t.slot];
+          else {
+            const order = (G.turnOrder && G.turnOrder.length === G.players.length) ? G.turnOrder : G.players.map((p, i) => i);
+            const youPos = order.indexOf(0);
+            const opps = [];
+            for (let k = 1; k < order.length; k++) opps.push(order[(youPos + k) % order.length]);
+            const zone = document.querySelectorAll("#opponents .player-zone")[opps.indexOf(t.p)];
+            if (zone) el = zone.querySelectorAll(".hand .card")[t.slot];
+          }
+        }
+        if (el) el.classList.add("tutorial-target");
+      }
+
+      function tutorialNudge() {
+        if (!tutorialActive()) return;
+        noteTo(0, "Not that one — tap the glowing card or button.");
+        blip(220);
+        render();
+      }
+      /* Every player tap during the tutorial lands here (card taps
+         via localCardAction, buttons/piles via submitAction, the
+         peek button via submitReady). Only the expected tap
+         counts; a snap still takes two taps on the same card. */
+      function tutorialAction(a) {
+        if (!tutorialActive() || !a) return;
+        const exp = tutorialExpect;
+        if (!exp) { tutorialNudge(); return; }
+        if (exp.kind === "snap") {
+          if (a.type !== "card" || a.p !== exp.p || a.slot !== exp.slot) { localSnapPick = null; tutorialNudge(); return; }
+          const top = G.discard[G.discard.length - 1];
+          if (localSnapPick && localSnapPick.p === a.p && localSnapPick.slot === a.slot && top && localSnapPick.discId === top.id) {
+            localSnapPick = null;
+            const r = exp.resolve; tutorialExpect = null; tutorialTarget = null; r(a);
+          } else {
+            localSnapPick = { p: a.p, slot: a.slot, discId: top ? top.id : null };
+            noteTo(0, "Card lifted — tap the same card again to snap it.");
+            blip(500);
+            render();
+          }
+          return;
+        }
+        const match = exp.kind === "card"
+          ? (a.type === "card" && a.p === exp.p && a.slot === exp.slot)
+          : a.type === exp.kind;
+        if (!match) { tutorialNudge(); return; }
+        const r = exp.resolve; tutorialExpect = null; tutorialTarget = null; r(a);
+      }
+      function tutorialHint(text) {
+        return new Promise(res => {
+          tutorialHintResolve = res;
+          const box = $("#tutorial-hint");
+          $("#tutorial-hint-text").textContent = text;
+          box.hidden = false;
+          render();
+        });
+      }
+      /* One lesson beat: hint pop-up, OK, then the glowing target. */
+      async function tutorialStep(tok, text, kind, target, p, slot) {
+        await tutorialHint(text);
+        if (!alive(tok)) return false;
+        tutorialTarget = target;
+        render();
+        await new Promise(res => { tutorialExpect = { kind, p, slot, resolve: res }; });
+        return alive(tok);
+      }
+      async function tutorialBotDrawThrow(tok, idx) {
+        G.turn = idx; G.phase = "bot";
+        announce(G.players[idx].name + " is taking their turn.", null);
+        render(); await wait(900); if (!alive(tok)) return false;
+        G.drawn = G.deck.pop(); G.drawnFrom = "deck";
+        render(); await wait(900); if (!alive(tok)) return false;
+        const c = G.drawn; G.drawn = null;
+        discardCard(idx, c);
+        announce(G.players[idx].name + " throws away the " + cardLabel(c) + ".", null);
+        G.phase = "idle"; render(); await wait(900);
+        return alive(tok);
+      }
+      async function tutorialBotDrawSwap(tok, idx, slot) {
+        G.turn = idx; G.phase = "bot";
+        announce(G.players[idx].name + " is taking their turn.", null);
+        render(); await wait(900); if (!alive(tok)) return false;
+        G.drawn = G.deck.pop(); G.drawnFrom = "deck";
+        render(); await wait(900); if (!alive(tok)) return false;
+        doSwap(idx, slot);
+        await wait(900);
+        return alive(tok);
+      }
+      async function tutorialBotTakeDiscard(tok, idx, slot) {
+        G.turn = idx; G.phase = "bot";
+        announce(G.players[idx].name + " is taking their turn.", null);
+        render(); await wait(900); if (!alive(tok)) return false;
+        G.drawn = G.discard.pop(); G.drawnFrom = "discard";
+        announce(G.players[idx].name + " picks up the " + cardLabel(G.drawn) + " from the discard pile — everyone saw it.", null);
+        render(); await wait(1100); if (!alive(tok)) return false;
+        doSwap(idx, slot);
+        await wait(900);
+        return alive(tok);
+      }
+      /* Your draw: hint, tap the draw pile, card is held. */
+      async function tutorialDraw(tok, text) {
+        G.turn = 0; G.phase = "chooseSource";
+        announce("Your turn.", 0, "Your turn.");
+        render();
+        if (!(await tutorialStep(tok, text, "drawDeck", { kind: "deck" }))) return null;
+        G.drawn = G.deck.pop(); G.drawnFrom = "deck"; G.phase = "chooseSwap";
+        announce("You draw a card.", 0, "You drew the " + cardLabel(G.drawn) + ".");
+        blip(520); render(); await wait(700);
+        return alive(tok) ? G.drawn : null;
+      }
+      /* Throw the held card away, then press Use power. */
+      async function tutorialThrowAndPower(tok, throwText, pw) {
+        if (!(await tutorialStep(tok, throwText, "discard", { kind: "controls" }))) return false;
+        const c = G.drawn; G.drawn = null;
+        discardCard(0, c);
+        G.pendingPower = pw; G.powerAwaitIdx = 0; G.powerUserIdx = 0;
+        G.powerPopupIdx = 0; G.powerPopupPw = pw; G.phase = "powerReady";
+        announce("You throw away the " + cardLabel(c) + ".", 0, "You threw away the " + cardLabel(c) + ".");
+        render(); await wait(800); if (!alive(tok)) return false;
+        const pwName = pw === "king" ? "King" : pw === "queen" ? "Queen" : "Jack";
+        if (!(await tutorialStep(tok,
+          "A discarded " + pwName + " triggers its power. Press Use power — no timer while you learn.",
+          "usePower", { kind: "power" }))) return false;
+        G.phase = "powerTarget"; G.powerDeadline = null;
+        render();
+        return true;
+      }
+      async function tutorialLook(tok, text, p, slot) {
+        G.powerStage = "look"; render();
+        if (!(await tutorialStep(tok, text, "card", { kind: "card", p, slot }, p, slot))) return false;
+        const card = G.players[p].hand[slot];
+        if (p === 0) G.players[0].memory.add(card.id); else G.players[0].spy.add(card.id);
+        setFx("look", { p, slot }, null, 2800);
+        G.revealViewer = 0; G.reveal = new Set([card.id]);
+        announce("You look at one of " + G.players[p].name + "'s cards.", 0,
+          G.players[p].name + " has the " + cardLabel(card) + ". Remember it.");
+        render(); await wait(2600);
+        G.reveal = new Set();
+        if (alive(tok)) render();
+        return alive(tok);
+      }
+      async function tutorialPowerSwap(tok, text, p1, s1, p2, s2) {
+        G.powerStage = "swapFirst"; render();
+        if (!(await tutorialStep(tok, text, "card", { kind: "card", p: p1, slot: s1 }, p1, s1))) return false;
+        G.powerStage = "swapSecond"; render();
+        if (!(await tutorialStep(tok, "Now tap the second card to swap it with.",
+          "card", { kind: "card", p: p2, slot: s2 }, p2, s2))) return false;
+        swapTwoCards(p1, s1, p2, s2);
+        setFx("swap", { p: p1, slot: s1 }, { p: p2, slot: s2 }, 1700);
+        announce("Two cards have been swapped.", 0, "Swapped — watch the highlighted pair.");
+        render(); await wait(1400);
+        G.pendingPower = null; G.powerStage = null; G.powerAwaitIdx = null;
+        G.powerPopupIdx = null; G.powerPopupPw = null; G.phase = "idle";
+        if (alive(tok)) render();
+        return alive(tok);
+      }
+
+      function startTutorial() {
+        endSession();
+        applyAppearance();
+        const players = [
+          { name: settings.name || "Player", bot: false, conn: null },
+          { name: "Maya", bot: true, conn: null },
+          { name: "Leo", bot: true, conn: null }
+        ];
+        session++;
+        const tok = session;
+        G = {
+          players, code: null, mode: "tutorial", tutorial: true, daily: null,
+          rngStreams: {}, achDiff: null,
+          round: 1, totals: [0, 0, 0], roundWins: [0, 0, 0], turnCounts: [0, 0, 0],
+          deck: [], discard: [], turn: 0, starter: 0,
+          phase: "peek", drawn: null, drawnFrom: null,
+          cambioCaller: null, finalTurns: 0,
+          reveal: new Set(), revealAll: false, revealViewer: 0,
+          pendingPower: null, powerStage: null, powerAwaitIdx: null,
+          powerDeadline: null, powerUserIdx: null, powerTimedOut: false,
+          powerPopupIdx: null, powerPopupPw: null,
+          snap: null, lastDiscard: null, lastSnapId: null, lastSnapAt: 0,
+          justPlacedMap: {}, snapBanner: null, snapBannerSeq: 0, freeSnapPendingGive: null,
+          powerButtonLive: false, powerWobble: false, powerPressedEarly: false, powerSkippedEarly: false,
+          justReshuffled: false, pubReveal: null, fx: null, fxSeq: 0,
+          firstWinner: 0, firstDrawDone: true, firstDraw: null, wheel: null, dealtAt: Date.now(),
+          turnOrder: [0, 2, 1], turnPos: 0,
+          memoryAid: true,
+          pending: null, readySet: new Set(), readyResolve: null,
+          statusText: "", prompts: {}, busy: false
+        };
+        /* The rigged deal. Slots are [top-left, top-right,
+           bottom-left, bottom-right]; you peek at the bottom two. */
+        const deck = buildDeck();
+        const take = (rank, suit) => {
+          const at = deck.findIndex(c => c.rank === rank && c.suit === suit);
+          return deck.splice(at, 1)[0];
+        };
+        players[0].hand = [take("9", "♦"), take("7", "♠"), take("9", "♣"), take("8", "♥")];
+        players[1].hand = [take("4", "♠"), take("5", "♣"), take("K", "♥"), take("6", "♣")];
+        players[2].hand = [take("JOKER", "★"), take("5", "♥"), take("4", "♦"), take("9", "♠")];
+        /* Every draw in the script, in order. */
+        const draws = [
+          take("2", "♥"),   // you draw
+          take("10", "♠"),  // Leo throws
+          take("3", "♣"),   // Maya throws
+          take("5", "♠"),   // Leo throws — wrong-snap lesson
+          take("6", "♦"),   // your penalty card
+          take("4", "♥"),   // Maya swaps in
+          take("Q", "♥"),   // you throw — Queen
+          take("5", "♦"),   // Leo throws, Maya takes it openly
+          take("J", "♠"),   // you throw — Jack
+          take("10", "♥"),  // Leo throws
+          take("7", "♦"),   // Maya swaps in
+          take("K", "♠"),   // you throw — King
+          take("4", "♣"),   // Leo swaps in
+          take("2", "♠"),   // Maya swaps in
+          take("9", "♥"),   // Leo's final turn
+          take("10", "♣")   // Maya's final turn
+        ];
+        G.deck = deck.concat(draws.reverse());
+        players.forEach(p => {
+          p.spy = new Set();
+          p.memory = new Set([p.hand[2].id, p.hand[3].id]);
+          p.out = false;
+        });
+        $("#tutorial-exit").hidden = false;
+        show("game");
+        announce("Tutorial: everyone is memorising their two nearest cards.", 0,
+          "Memorise your two nearest cards (bottom row).");
+        render();
+        runTutorial(tok);
+      }
+
+      async function runTutorial(tok) {
+        /* 1 — peek and values */
+        if (!(await tutorialStep(tok,
+          "Welcome! Peek at your bottom two cards: 9♣ and 8♥. Lowest score wins — red King is −1, Joker 0, Ace 1, Jack/Queen/black King 10.",
+          "ready", { kind: "controls" }))) return;
+        G.phase = "idle"; render();
+
+        /* 2 — draw and swap into an UNKNOWN card, then snap your 9 */
+        if (!(await tutorialDraw(tok, "Your turn. Tap the draw pile to pick up a face-down card."))) return;
+        if (!(await tutorialStep(tok,
+          "You drew the 2♥. Swap it into an unknown top card — you learn what it was, and your known 9 and 8 can go later. Tap your top-left card.",
+          "card", { kind: "card", p: 0, slot: 0 }, 0, 0))) return;
+        doSwap(0, 0); await wait(900); if (!alive(tok)) return;
+        G.phase = "snap";
+        if (!(await tutorialStep(tok,
+          "A 9 landed face up, and you know your bottom-left is a 9. Snap it: tap it twice.",
+          "snap", { kind: "card", p: 0, slot: 2 }, 0, 2))) return;
+        const snapped = G.players[0].hand[2];
+        G.players[0].hand[2] = null;
+        G.players[0].memory.delete(snapped.id);
+        discardCard(0, snapped); G.lastSnapId = snapped.id;
+        setSnapBanner(0, 2);
+        announce("You snap your 9♣ — down to three cards.", 0, "Snapped! One card fewer.");
+        G.phase = "idle"; render(); await wait(1100); if (!alive(tok)) return;
+
+        /* Leo throws a drawn card; Maya throws the 3♣ */
+        if (!(await tutorialBotDrawThrow(tok, 2))) return;
+        if (!(await tutorialBotDrawThrow(tok, 1))) return;
+
+        /* 3 — discard pick-up must be swapped in, and is public */
+        G.turn = 0; G.phase = "chooseSource";
+        announce("Your turn.", 0, "Your turn.");
+        render();
+        if (!(await tutorialStep(tok,
+          "The 3♣ is on the discard pile. Take it — but everyone sees you take it, and it must be swapped in. Tap the discard pile.",
+          "drawDiscard", { kind: "discard" }))) return;
+        G.drawn = G.discard.pop(); G.drawnFrom = "discard"; G.phase = "chooseSwap";
+        announce("You pick up the 3♣ — the whole table saw it.", 0, "You picked up the 3♣. Everyone knows you have it.");
+        render(); await wait(700); if (!alive(tok)) return;
+        if (!(await tutorialStep(tok,
+          "Swap it into your other unknown card, top-right. Whatever was there goes face up.",
+          "card", { kind: "card", p: 0, slot: 1 }, 0, 1))) return;
+        doSwap(0, 1); await wait(900); if (!alive(tok)) return;
+
+        /* 4 — a deliberate wrong snap and the penalty card */
+        if (!(await tutorialBotDrawThrow(tok, 2))) return; // Leo throws the 5♠
+        G.phase = "snap";
+        if (!(await tutorialStep(tok,
+          "See what a wrong snap does: try snapping your 2♥ onto the 5♠. Tap it twice.",
+          "snap", { kind: "card", p: 0, slot: 0 }, 0, 0))) return;
+        const wrong = G.players[0].hand[0];
+        G.pubReveal = { id: wrong.id, until: Date.now() + 2000 };
+        G.players[0].spy.delete(wrong.id);
+        G.players.forEach(p => { if (p !== G.players[0]) p.spy.add(wrong.id); });
+        announce("Wrong snap — the 2♥ goes back, and you take a penalty card.", 0,
+          "Wrong: the card is shown to everyone, goes back, and you take a face-down penalty card you may not look at. Seven cards would put you OUT.");
+        render(); await wait(1500); if (!alive(tok)) return;
+        G.pubReveal = null;
+        drawSnapPenalty(0);
+        G.phase = "idle"; render(); await wait(1100); if (!alive(tok)) return;
+
+        if (!(await tutorialBotDrawSwap(tok, 1, 0))) return; // Maya swaps in the 4♥
+
+        /* 5 — Queen: throw the drawn card, look at Maya's red King */
+        if (!(await tutorialDraw(tok, "Your turn again. Tap the draw pile."))) return;
+        if (!(await tutorialThrowAndPower(tok,
+          "A Queen is worth 10 — throw it straight onto the discard pile instead of swapping it in.",
+          "queen"))) return;
+        if (!(await tutorialLook(tok,
+          "Queen: look at any one card. Tap Maya's bottom-left card.",
+          1, 2))) return;
+        G.pendingPower = null; G.powerStage = null; G.powerAwaitIdx = null;
+        G.powerPopupIdx = null; G.powerPopupPw = null; G.phase = "idle"; render();
+
+        /* 6 — snap an opponent's card and give a penalty */
+        if (!(await tutorialBotDrawThrow(tok, 2))) return; // Leo throws the 5♦
+        await tutorialHint("Watch Maya: she takes the 5♦ openly, so everyone knows where it is.");
+        if (!alive(tok)) return;
+        if (!(await tutorialBotTakeDiscard(tok, 1, 1))) return; // Maya swaps it in, 5♣ lands
+        G.phase = "snap";
+        if (!(await tutorialStep(tok,
+          "A 5 landed, and Maya's new card is a 5. Snap it off her: tap her top-right card twice.",
+          "snap", { kind: "card", p: 1, slot: 1 }, 1, 1))) return;
+        const mayaFive = G.players[1].hand[1];
+        G.players[1].hand[1] = null;
+        discardCard(0, mayaFive); G.lastSnapId = mayaFive.id;
+        setSnapBanner(1, 1);
+        announce("You snap Maya's 5♦.", 0, "Snapped off Maya! Now you give her one of your cards.");
+        render(); await wait(900); if (!alive(tok)) return;
+        if (!(await tutorialStep(tok,
+          "Give Maya your known worst card, the 8♥, bottom-right.",
+          "card", { kind: "card", p: 0, slot: 3 }, 0, 3))) return;
+        const given = G.players[0].hand[3];
+        G.players[0].hand[3] = null;
+        G.players[0].memory.delete(given.id);
+        G.players[1].hand[1] = given;
+        markPlaced(1, 1, given);
+        announce("You give Maya the 8♥.", 0, "Maya gets your 8♥. Your hand is getting low.");
+        G.phase = "idle"; render(); await wait(1000); if (!alive(tok)) return;
+
+        /* 7 — Jack: swap your unknown penalty card for the red King */
+        if (!(await tutorialDraw(tok, "Your turn. Tap the draw pile."))) return;
+        if (!(await tutorialThrowAndPower(tok,
+          "A Jack is worth 10 too — throw it straight away.",
+          "jack"))) return;
+        if (!(await tutorialPowerSwap(tok,
+          "Jack: swap any two cards. Tap your unknown penalty card, bottom-left — you still don't know what it is.",
+          0, 2, 1, 2))) return;
+
+        if (!(await tutorialBotDrawThrow(tok, 2))) return; // Leo throws the 10♥
+        if (!(await tutorialBotDrawSwap(tok, 1, 0))) return; // Maya swaps in the 7♦
+
+        /* 8 — King: look, then swap your known worst for the Joker */
+        if (!(await tutorialDraw(tok, "Your turn. Tap the draw pile."))) return;
+        if (!(await tutorialThrowAndPower(tok,
+          "A black King is worth 10 — throw it straight away. (A red King would be −1: never throw that.)",
+          "king"))) return;
+        if (!(await tutorialLook(tok,
+          "King does both: look first. Tap Leo's top-left card.",
+          2, 0))) return;
+        if (!(await tutorialPowerSwap(tok,
+          "Now swap: tap your known worst card, the 3♣, top-right.",
+          0, 1, 2, 0))) return;
+
+        if (!(await tutorialBotDrawSwap(tok, 2, 1))) return; // Leo swaps in the 4♣
+        if (!(await tutorialBotDrawSwap(tok, 1, 3))) return; // Maya swaps in the 2♠
+
+        /* 9 — call Cambio on 1 */
+        G.turn = 0; G.phase = "chooseSource";
+        announce("Your turn.", 0, "Your turn.");
+        render();
+        if (!(await tutorialStep(tok,
+          "Your cards are 2, Joker (0) and red King (−1): total 1. Call Cambio instead of picking up.",
+          "cambio", { kind: "cambio" }))) return;
+        callCambio(0);
+        await tutorialHint("Your cards are now immune — nobody can snap, swap or look at them. Everyone else gets one last turn.");
+        if (!alive(tok)) return;
+        if (!(await tutorialBotDrawThrow(tok, 2))) return;
+        if (!(await tutorialBotDrawThrow(tok, 1))) return;
+
+        /* Reveal and finish */
+        G.phase = "over"; G.revealAll = true; G.reveal = new Set();
+        const scores = G.players.map(p => handSum(p));
+        announce("Tutorial complete — you win on " + scores[0] + ".", 0,
+          "Lowest score wins. Tied? Most cards remaining wins; still tied, the Cambio caller loses the tie.");
+        render(); blip(660);
+        saveTutorialState("completed");
+        await wait(1600); if (!alive(tok)) return;
+        const rows = G.players.map((p, i) =>
+          "<tr" + (i === 0 ? " class=\"winner\"" : "") + "><td>" + (i === 0 ? "You" : p.name) + "</td>" +
+          "<td class=\"mini-cards\">" + p.hand.filter(Boolean).map(cardLabel).join(" · ") + "</td>" +
+          "<td class=\"num\">" + scores[i] + "</td></tr>").join("");
+        $("#tutorial-done-body").innerHTML = rows;
+        $("#tutorial-done-overlay").classList.add("open");
+      }
+
+      function exitTutorial() {
+        if (tutorialActive()) saveTutorialState("skipped");
+        tutorialExpect = null; tutorialTarget = null; localSnapPick = null;
+        $("#tutorial-hint").hidden = true;
+        $("#tutorial-exit").hidden = true;
+        endSession();
+        updateDailyButton();
+        show("home");
+      }
+      $("#tutorial-exit").addEventListener("click", exitTutorial);
+      $("#tutorial-hint-ok").addEventListener("click", () => {
+        $("#tutorial-hint").hidden = true;
+        const r = tutorialHintResolve; tutorialHintResolve = null;
+        if (r) r();
+      });
+      $("#btn-tutorial").addEventListener("click", startTutorial);
+      $("#rules-tutorial").addEventListener("click", startTutorial);
+      $("#tutorial-play").addEventListener("click", () => {
+        $("#tutorial-overlay").classList.remove("open");
+        saveTutorialState("dismissed");
+        startTutorial();
+      });
+      $("#tutorial-no").addEventListener("click", () => {
+        $("#tutorial-overlay").classList.remove("open");
+        saveTutorialState("dismissed");
+      });
+      $("#tutorial-done-play").addEventListener("click", () => {
+        $("#tutorial-done-overlay").classList.remove("open");
+        endSession(); $("#btn-play").click();
+      });
+      $("#tutorial-done-daily").addEventListener("click", () => {
+        $("#tutorial-done-overlay").classList.remove("open");
+        endSession(); $("#btn-daily").click();
+      });
+      $("#tutorial-done-home").addEventListener("click", () => {
+        $("#tutorial-done-overlay").classList.remove("open");
+        endSession(); updateDailyButton(); show("home");
+      });
+      /* First visit only: offer the tutorial once the cookie
+         banner has been dealt with, so the two never fight on a
+         phone. Returning players (dismissed, skipped or
+         completed, remembered on this device) are not asked. */
+      (function maybeOfferTutorial() {
+        if (tutorialSavedState()) return;
+        let tries = 0;
+        const timer = setInterval(() => {
+          tries++;
+          if (tutorialSavedState() || tries > 300) { clearInterval(timer); return; }
+          const banner = $("#cookie-banner");
+          if (banner && !banner.hidden) return; // cookie choice first
+          if (!$("#view-home").classList.contains("active")) return;
+          clearInterval(timer);
+          $("#tutorial-overlay").classList.add("open");
+        }, 400);
+      })();
 
       /* ============================================================
          ONLINE TABLES — play with friends using a table code.

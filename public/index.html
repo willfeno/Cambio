@@ -90,6 +90,10 @@
             <span class="ic">♦</span>
             <span><b>How to Play</b><span>The rules, card values and powers</span></span>
           </button>
+          <button class="menu-btn" id="btn-tutorial">
+            <span class="ic">?</span>
+            <span><b>Tutorial</b><span>Learn the game in one guided practice game (3–4 mins)</span></span>
+          </button>
           <button class="menu-btn" id="btn-settings">
             <span class="ic">♣</span>
             <span><b>Settings</b><span>Name, opponents, difficulty and pace</span></span>
@@ -300,7 +304,10 @@
           <h2>How to Play</h2>
 
           <h3 class="rules-part-title">Quick Rules</h3>
-          <p class="rules-intro">Read this and start playing straight away — you'll pick up the rest as you go.</p>
+          <p class="rules-intro">Read this and start playing straight away — you'll pick up the rest as you go. Or learn by playing:</p>
+          <div class="btn-row" style="margin:0 0 18px">
+            <button class="btn gold" id="rules-tutorial">Play tutorial (3–4 mins)</button>
+          </div>
 
           <div class="rules-section">
             <h3>The aim</h3>
@@ -439,11 +446,16 @@
           <span class="totals" id="totals"></span>
           <span class="memory-chip" id="memory-chip"></span>
           <span>
+            <button class="btn ghost" id="tutorial-exit" style="min-height:44px" hidden>Exit tutorial</button>
             <button class="btn ghost" id="game-rules" style="min-height:44px">Rules</button>
             <button class="btn ghost" id="game-quit" style="min-height:44px">Leave table</button>
           </span>
         </div>
         <div class="felt">
+          <div class="tutorial-hint" id="tutorial-hint" role="dialog" aria-label="Tutorial hint" hidden>
+            <p id="tutorial-hint-text"></p>
+            <button class="btn gold" id="tutorial-hint-ok" type="button">OK</button>
+          </div>
           <div class="power-popup" id="power-popup" role="status" hidden></div>
           <div class="wheel-panel" id="wheel-panel" hidden></div>
           <div class="opponents" id="opponents"></div>
@@ -572,6 +584,37 @@
           <span class="ad-note">Picture ad space — display ads only, no video. Ads will appear here once approved</span>
         </div>
         <button class="btn gold interstitial-skip" id="interstitial-skip" type="button" disabled>Skip in 2</button>
+      </div>
+    </div>
+
+    <!-- ================= TUTORIAL WELCOME =================
+         First visit only, after the cookie choice: remembered on
+         this device once dismissed, skipped or completed. -->
+    <div class="overlay" id="tutorial-overlay">
+      <div class="modal">
+        <h2>New to Cambio?</h2>
+        <p style="color:var(--ink-soft);margin:4px 0 0">Learn the game in one short guided practice game against Maya and Leo — peek, swap, snap, powers and calling Cambio, one step at a time.</p>
+        <div class="btn-row">
+          <button class="btn" id="tutorial-no">No thanks</button>
+          <button class="btn gold" id="tutorial-play">Play tutorial (3–4 mins)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= TUTORIAL COMPLETE ================= -->
+    <div class="overlay" id="tutorial-done-overlay">
+      <div class="modal">
+        <h2>Tutorial complete — you win!</h2>
+        <p style="color:var(--ink-soft);margin:4px 0 0">Lowest score wins. Tied? Most cards remaining wins; still tied, the player who called Cambio loses the tie.</p>
+        <table class="score-table">
+          <thead><tr><th>Player</th><th>Cards</th><th class="num">Score</th></tr></thead>
+          <tbody id="tutorial-done-body"></tbody>
+        </table>
+        <div class="btn-row">
+          <button class="btn gold" id="tutorial-done-play">Play a real game</button>
+          <button class="btn" id="tutorial-done-daily">Daily Cambio</button>
+          <button class="btn" id="tutorial-done-home">Main menu</button>
+        </div>
       </div>
     </div>
 
