@@ -1496,7 +1496,7 @@
       function renderDailyScreen() {
         const info = dailyInfoFor(dailyDateKey());
         const result = dailyState.results[info.dateKey] || null;
-        $("#daily-title").textContent = "Daily Cambio #" + info.number;
+        $("#daily-title").textContent = "Daily Cambio #" + info.number + " — " + info.fact.key;
         $("#daily-date").textContent = formatDailyDate(info.dateKey, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " (UK time)";
         $("#daily-intro").textContent = dailyIntroText(info);
         $("#daily-fact-num").textContent = info.fact.year || info.fact.n;
