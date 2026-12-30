@@ -274,6 +274,7 @@
         $("#set-bots").value = String(settings.bots);
         $("#set-diff").value = settings.difficulty;
         $("#set-speed").value = String(settings.speed);
+        $("#play-speed").value = String(settings.speed);
         setToggleValue($("#set-sound"), settings.sound);
         /* The card memory aid is off by default (settings.memoryAid
            starts false) and every entry point — Settings, Practice,
@@ -288,7 +289,8 @@
       }
       $("#set-bots").addEventListener("change", e => settings.bots = parseInt(e.target.value, 10));
       $("#set-diff").addEventListener("change", e => settings.difficulty = e.target.value);
-      $("#set-speed").addEventListener("change", e => settings.speed = parseFloat(e.target.value));
+      $("#set-speed").addEventListener("change", e => { settings.speed = parseFloat(e.target.value); $("#play-speed").value = String(settings.speed); });
+      $("#play-speed").addEventListener("change", e => { settings.speed = parseFloat(e.target.value); $("#set-speed").value = String(settings.speed); });
       $("#set-sound").addEventListener("change", e => settings.sound = e.target.value === "on");
       $("#set-memory").addEventListener("change", e => settings.memoryAid = e.target.value === "on");
       $("#set-pack").addEventListener("change", e => { settings.pack = e.target.value; applyAppearance(); });
@@ -1711,7 +1713,13 @@
          so a new card landing clears it automatically. */
       let localSnapPick = null;
       let guestSnapPick = null;
-      const wait = ms => new Promise(r => setTimeout(r, ms * settings.speed));
+      /* The Daily always runs at Relaxed pace for everyone,
+         whatever the player's own Settings pace — their setting
+         itself is left untouched and returns afterwards. Pace
+         only stretches timers; Daily bot decisions are seeded
+         and predetermined, so determinism is unaffected. */
+      function effectiveSpeed() { return (G && G.daily) ? 1.35 : settings.speed; }
+      const wait = ms => new Promise(r => setTimeout(r, ms * effectiveSpeed()));
       const alive = tok => G && tok === session;
 
       function startGameCommon(players, code, mode, opts) {
@@ -1774,6 +1782,7 @@
         applyAppearance();
         $("#play-bots").value = String(settings.bots);
         $("#play-diff").value = settings.difficulty;
+        $("#play-speed").value = String(settings.speed);
         setToggleValue($("#play-memory"), settings.memoryAid);
         show("playsetup");
       });
@@ -1783,6 +1792,7 @@
         settings.name = nm;
         settings.bots = parseInt($("#play-bots").value, 10);
         settings.difficulty = $("#play-diff").value;
+        settings.speed = parseFloat($("#play-speed").value);
         settings.memoryAid = $("#play-memory").value === "on";
         settings.pack = $("#play-pack").value; settings.felt = $("#play-felt").value;
         applyAppearance();
@@ -2249,7 +2259,7 @@
               if (G && G.pending && G.pending.idx === idx) {
                 const r = G.pending.res; G.pending = null; r({ type: "powerAutoPress" });
               }
-            }, 1500 * settings.speed);
+            }, 1500 * effectiveSpeed());
             const a = await act(idx);
             clearTimeout(wobbleTimer);
             G.powerWobble = false;
@@ -2708,9 +2718,9 @@
           snap.failed.add(idx);
           owner.memory.add(card.id);
           notePublicCard(card, tp);
-          const pr = { id: card.id, until: Date.now() + 2400 * settings.speed };
+          const pr = { id: card.id, until: Date.now() + 2400 * effectiveSpeed() };
           G.pubReveal = pr;
-          setTimeout(() => { if (G && G.pubReveal === pr) { G.pubReveal = null; render(); } }, 2450 * settings.speed);
+          setTimeout(() => { if (G && G.pubReveal === pr) { G.pubReveal = null; render(); } }, 2450 * effectiveSpeed());
           const pen = drawSnapPenalty(idx);
           const wentOut = !!pen && checkOut(idx);
           if (idx === 0) blip(220);
@@ -2830,9 +2840,9 @@
         if (card.rank !== target.rank) {
           owner.memory.add(card.id);
           notePublicCard(card, tp);
-          const pr = { id: card.id, until: Date.now() + 2400 * settings.speed };
+          const pr = { id: card.id, until: Date.now() + 2400 * effectiveSpeed() };
           G.pubReveal = pr;
-          setTimeout(() => { if (G && G.pubReveal === pr) { G.pubReveal = null; render(); broadcast(); } }, 2450 * settings.speed);
+          setTimeout(() => { if (G && G.pubReveal === pr) { G.pubReveal = null; render(); broadcast(); } }, 2450 * effectiveSpeed());
           const pen = drawSnapPenalty(idx);
           const wentOut = !!pen && checkOut(idx);
           if (idx === 0) blip(220);
@@ -2941,7 +2951,7 @@
           G.snap = null;
           G.phase = snap.prevPhase;
           snap.resolve();
-        }, ms * settings.speed);
+        }, ms * effectiveSpeed());
       }
 
       /* The card a bot would snap onto the current top discard,
@@ -3069,7 +3079,7 @@
         const step = k => {
           if (k >= plans.length) return;
           const plan = plans[k];
-          const waitMs = Math.max(0, plan.delay - prevDelay) * settings.speed;
+          const waitMs = Math.max(0, plan.delay - prevDelay) * effectiveSpeed();
           prevDelay = plan.delay;
           setTimeout(() => {
             if (G && G.snap === snap) executeDailyBotSnapPlan(tok, snap, plan);
@@ -3151,7 +3161,7 @@
             // No known match = no snap. Bots never pick a random
             // card and hope — if they have forgotten a card
             // entirely (botForget), they simply don't try.
-          }, (cfg.snapDelayMin + gameRandom(botStream(i)) * cfg.snapDelayVar) * settings.speed);
+          }, (cfg.snapDelayMin + gameRandom(botStream(i)) * cfg.snapDelayVar) * effectiveSpeed());
       }
       function snapWindow(tok) {
         return new Promise(resolve => {
@@ -3255,7 +3265,7 @@
       function setFx(kind, a, b, ms) {
         if (!G) return;
         G.fxSeq = (G.fxSeq || 0) + 1;
-        G.fx = { id: G.fxSeq, kind, p: a.p, slot: a.slot, p2: b ? b.p : -1, slot2: b ? b.slot : -1, until: Date.now() + ms * settings.speed };
+        G.fx = { id: G.fxSeq, kind, p: a.p, slot: a.slot, p2: b ? b.p : -1, slot2: b ? b.slot : -1, until: Date.now() + ms * effectiveSpeed() };
       }
       function knownCards(p) {
         const out = [];
