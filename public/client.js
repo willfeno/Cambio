@@ -1389,23 +1389,57 @@
         };
       }
       /* How the bottom two cards relate to today's fact, in
-         words — used on the intro and result screens. It only
+         words — used on the result screen. It only
          ever describes the two known cards, never the top two. */
       function dailyFactMatchText(fact) {
         return fact.year
           ? "the last two digits of " + fact.year
           : "the digits of " + fact.n;
       }
-      function dailyLinkText(info) {
-        return "Your two known cards are the bottom two you'll peek at: bottom-left then bottom-right, they match " +
-          dailyFactMatchText(info.fact) + " in order. Your top two cards stay unknown." +
-          (info.digits.indexOf(0) >= 0 ? " A Joker is worth 0." : "");
-      }
-      function dailyTurnOrderText(info) {
+      function dailyIntroText(info) {
         const names = ["You"].concat(info.botNames);
-        const ordered = info.turnOrder.map(i => names[i]);
-        return "No wheel in the Daily — today's turn order is set for everyone: " +
-          ordered.join(" → ") + ", so " + (ordered[0] === "You" ? "you start" : ordered[0] + " starts") + ".";
+        const starter = names[info.turnOrder[0]];
+        return "Same deal for everyone today. " + (starter === "You" ? "You start." : starter + " starts.");
+      }
+      /* The exact two known bottom cards for the intro preview,
+         worked out from the same seeded deck the game deals
+         from (same card order, same "deck" shuffle, same
+         first-match-by-rank pick as newRound) — so the suits
+         shown are the suits dealt. The unknown top two are
+         never worked out or shown here. */
+      function dailyKnownCards(info) {
+        const suits = [{ g: "♠", red: false }, { g: "♥", red: true }, { g: "♦", red: true }, { g: "♣", red: false }];
+        const ranks = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+        const deck = [];
+        for (const suit of suits) for (const rank of ranks)
+          deck.push({ rank, suit: suit.g, red: suit.red });
+        for (let i = 0; i < 2; i++) deck.push({ rank: "JOKER", suit: "★", red: false });
+        let state = hashSeed("cambio-daily|" + info.dateKey + "|game");
+        const next = () => {
+          state = (state + 0x6D2B79F5) >>> 0;
+          let t = state;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(next() * (i + 1));
+          [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+        return info.digits.map(d => {
+          const rank = d === 0 ? "JOKER" : d === 1 ? "A" : String(d);
+          const at = deck.findIndex(c => c.rank === rank);
+          return deck.splice(at, 1)[0];
+        });
+      }
+      function renderDailyPreview(info) {
+        const host = $("#daily-preview-cards");
+        host.innerHTML = "";
+        /* Starting hand as dealt: top two face down, bottom
+           two face up — the known cards matching the fact. */
+        host.appendChild(cardEl({ rank: "2", suit: "♠", red: false }, { faceUp: false }));
+        host.appendChild(cardEl({ rank: "2", suit: "♠", red: false }, { faceUp: false }));
+        dailyKnownCards(info).forEach(card => host.appendChild(cardEl(card, { faceUp: true })));
       }
       function dailyShareText(result) {
         return "Cambio Daily #" + result.number + ": " + (result.won ? "won" : "lost") +
@@ -1464,14 +1498,14 @@
         const result = dailyState.results[info.dateKey] || null;
         $("#daily-title").textContent = "Daily Cambio #" + info.number;
         $("#daily-date").textContent = formatDailyDate(info.dateKey, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " (UK time)";
-        $("#daily-turn-order").textContent = dailyTurnOrderText(info);
+        $("#daily-intro").textContent = dailyIntroText(info);
         $("#daily-fact-num").textContent = info.fact.year || info.fact.n;
         $("#daily-fact-text").textContent = info.fact.fact;
-        $("#daily-link-text").textContent = dailyLinkText(info);
         const preview = $("#daily-preview");
         preview.dataset.pack = info.pack.id;
         preview.dataset.felt = info.felt.id;
-        $("#daily-preview-label").textContent = "Today's table — " + info.pack.label + " cards on " + info.felt.label.toLowerCase() + " felt";
+        $("#daily-preview-label").textContent = "Your starting hand — " + info.pack.label + " cards on " + info.felt.label.toLowerCase() + " felt";
+        renderDailyPreview(info);
         $("#daily-play").hidden = !!result;
         $("#daily-replay").hidden = !result;
         $("#daily-result").hidden = !result;
